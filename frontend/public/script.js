@@ -21,7 +21,6 @@ function handleGameState(data){
 let app;
 let player = {};
 let keys = {};
-let keysDiv;
 let playerSheet = {}
 let geralConstant;
 let geralWidth;
@@ -39,8 +38,8 @@ function reverseSizingObjects(num){
 function init() {
 	sendMousePosition()
 
-	lobby.style.display = "none";
-	gameScreen.style.display = "block";
+	showScreen(gameScreen);
+	playerDead = false;
 
 	geralWidth = window.innerWidth < 1500 ? window.innerWidth - window.innerWidth*0.1 : 1350
 	geralConstant = geralWidth/1350
@@ -59,7 +58,6 @@ function init() {
     window.addEventListener("keydown", keysDown)
     window.addEventListener("keyup", keysUp)
 
-    keysDiv = document.querySelector("#keys")
 }
 
 function doneLoading(e) {
@@ -158,7 +156,6 @@ function keysUp(e) {
 let interval = false
 function gameLoop(e) {
 	if (!playerDead){
-		keysDiv.innerHTML = JSON.stringify(keys);
 		if (keys["87"]) {
 			socket.emit('keyDown', 87)
 		}

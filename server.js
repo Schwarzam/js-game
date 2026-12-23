@@ -9,8 +9,34 @@ const { makeid } = require('./server/utils')
 const { gameState, gameLoop, initGame, addPlayer } = require('./server/gameState')
 const { weapons } = require('./server/weapons')
 
-state = {};
-clientRooms = {};
+const state = {};
+const clientRooms = {};
+const gameIntervals = {};
+
+function roomPlayers(roomName) {
+	const room = io.sockets.adapter.rooms.get(roomName);
+	return room ? [...room].map(id => ({ [id]: io.sockets.sockets.get(id)?.name || 'Player' })) : [];
+}
+
+function leaveGame(client) {
+	const roomName = clientRooms[client.id];
+	if (!roomName) return;
+	client.leave(roomName);
+	delete clientRooms[client.id];
+	const game = state[roomName];
+	if (!game) return;
+	delete game.players[client.id];
+	delete game.alive[client.id];
+	const room = io.sockets.adapter.rooms.get(roomName);
+	if (!room || room.size === 0) {
+		clearInterval(gameIntervals[roomName]);
+		delete gameIntervals[roomName];
+		delete state[roomName];
+	} else {
+		io.to(roomName).emit('roomPlayers', roomPlayers(roomName));
+		if (game.onGoing && !game.gameOver) checkWin(roomName);
+	}
+}
 
 io.on('connection', client => {
 	
@@ -21,6 +47,7 @@ io.on('connection', client => {
 
 	//NEW GAME
 	client.on('newGame', function() {
+		leaveGame(client);
 		let roomName = makeid(5);
 		clientRooms[client.id] = roomName;
 		client.emit('gameCode', roomName);
@@ -31,13 +58,13 @@ io.on('connection', client => {
 		chooseGun(client, 'scout')
 		state[roomName].gameMode = 'PVP'
 
-		io.sockets.in(roomName)
-			.emit('roomPlayers', [{[client.id]: client.name}]);
+		io.to(roomName).emit('roomPlayers', roomPlayers(roomName));
 	})
 
 	//JOIN GAME
 	client.on('joinGame', function(gameCode){
-		const room = io.sockets.adapter.rooms.get(gameCode.trim());
+		gameCode = String(gameCode || '').trim().toUpperCase();
+		const room = io.sockets.adapter.rooms.get(gameCode);
 		let allUsers;
 		let numClients;
 		if (room){
@@ -46,34 +73,27 @@ io.on('connection', client => {
 		if (numClients === 0 || numClients === undefined ){
 			client.emit('unknownGame')
 			return;
-		} else if (numClients > 10) { // Define numero de players
+		} else if (numClients >= 10) { // Define numero de players
 			client.emit('tooManyPlayers')
 			return;
 		} 
-		clientRooms[client.id] = gameCode;
-
-		if (state[gameCode].onGoing) {
+		if (!state[gameCode] || state[gameCode].onGoing) {
 			client.emit('tooManyPlayers')
 			return;
 		}
+		leaveGame(client);
+		clientRooms[client.id] = gameCode;
 		client.join(gameCode);
 		client.number = numClients + 1;
 		state[gameCode] = addPlayer(state[gameCode], client.id)
 
 		chooseGun(client, 'scout')
 
-		var arr = []
-		for (let item of io.sockets.adapter.rooms.get(gameCode.trim()).values()){
-			io.sockets.sockets.forEach(function(each) {
-				if (each.id === item){
-					arr.push({[each.id] : each.name});
-				}
-			})
-		} 
-
-		io.sockets.in(gameCode)
-			.emit('roomPlayers', arr);
+		io.to(gameCode).emit('roomPlayers', roomPlayers(gameCode));
 	})
+
+	client.on('leaveGame', () => leaveGame(client));
+	client.on('disconnect', () => leaveGame(client));
 
 	
 	client.on('mousePos', function(mousePos){
@@ -94,16 +114,14 @@ io.on('connection', client => {
 	})
 
 	client.on('gameStatus', function(code){
-		state[code].backup = state[code]
-		state[code].backup = state[code]
-
-		for (i in Object.keys(state[code].players)){
-			state[code].alive[Object.keys(state[code].players)[i]] = 0
+		if (clientRooms[client.id] !== code || !state[code] || state[code].onGoing) return;
+		const members = io.sockets.adapter.rooms.get(code);
+		if (!members || members.size < 2) {
+			client.emit('needPlayers');
+			return;
 		}
-
-		console.log(state[code].alive)
-
-		state[code].onGoing = true
+		state[code].alive = Object.fromEntries(Object.keys(state[code].players).map(id => [id, 0]));
+		state[code].onGoing = true;
 		io.sockets.in(code)
 			.emit('startGame', 'start');
 		startGameInterval(code);
@@ -169,23 +187,32 @@ function moveClient(keyCode){
 }
 
 function startGameInterval(roomName) {
-	const intervalId = setInterval(() => {
-		const game = gameLoop(state[roomName]);
-		emitGameState(roomName, state[roomName]);
-		updateBullets(roomName)
-		if (!state[roomName].gameOver){
+	if (gameIntervals[roomName]) return;
+	gameIntervals[roomName] = setInterval(() => {
+		if (!state[roomName] || !io.sockets.adapter.rooms.get(roomName)) {
+			clearInterval(gameIntervals[roomName]);
+			delete gameIntervals[roomName];
+			return;
+		}
+		gameLoop(state[roomName]);
+		emitGameState(roomName);
+		updateBullets(roomName);
+		if (!state[roomName].gameOver) {
 			checkWin(roomName)
+		}
+		if (state[roomName].gameOver) {
+			clearInterval(gameIntervals[roomName]);
+			delete gameIntervals[roomName];
 		}
 	}, 1000 / 50)
 }
 
 function checkWin(roomName) {
-	if (Object.keys(state[roomName].alive).length === 1 && state[roomName].gameMode === 'PVP'){
+	if (Object.keys(state[roomName].alive).length <= 1 && state[roomName].gameMode === 'PVP'){
 				state[roomName].gameOver = true
-				
-				console.log(Object.keys(state[roomName].alive)[0], 'winner')
+				const winner = Object.keys(state[roomName].alive)[0] || null;
 				io.sockets.in(roomName)
-					.emit('winner', Object.keys(state[roomName].alive)[0])
+					.emit('winner', winner)
 	}
 }
 
@@ -213,6 +240,7 @@ function chooseGun(client, gun){
 function firingBullet(bullet, client){
 	try{
 		const roomName = clientRooms[client.id];
+		if (!roomName || !state[roomName] || !state[roomName].onGoing || state[roomName].gameOver || !(client.id in state[roomName].alive)) return;
 		var damage = state[roomName].players[client.id].gunState.damage;
 
 		if (+new Date() - state[roomName].players[client.id].lastFire < state[roomName].players[client.id].gunState.fire_rate * 1000){
@@ -269,20 +297,20 @@ function updateBullets(roomName){
 }
 
 function checkIfHit(roomName ,BulletPosx, BulletPosy, damage, BulletId){
-	var numPlayers = io.sockets.adapter.rooms.get(roomName).size
-	var countDead = 0
-	for (i in Object.keys(state[roomName].players)){
+	if (!state[roomName] || state[roomName].gameOver) return;
+	for (const id of Object.keys(state[roomName].players)){
 		
-		if (BulletPosx > state[roomName].players[Object.keys(state[roomName].players)[i]].pos.x - 13 && BulletPosx < state[roomName].players[Object.keys(state[roomName].players)[i]].pos.x + 13 && BulletPosy > state[roomName].players[Object.keys(state[roomName].players)[i]].pos.y -32 && BulletPosy < state[roomName].players[Object.keys(state[roomName].players)[i]].pos.y + 32){
-			state[roomName].players[Object.keys(state[roomName].players)[i]].health -= damage
+		const target = state[roomName].players[id];
+		if (target.dead) continue;
+		if (BulletPosx > target.pos.x - 13 && BulletPosx < target.pos.x + 13 && BulletPosy > target.pos.y - 32 && BulletPosy < target.pos.y + 32){
+			target.health -= damage
 			state[roomName].bullets.bullets[BulletId].dead = true
 
-			if (state[roomName].players[Object.keys(state[roomName].players)[i]].health < 1){
-				state[roomName].players[Object.keys(state[roomName].players)[i]].dead = true
-
-				delete state[roomName].alive[Object.keys(state[roomName].players)[i]]
+			if (target.health < 1){
+				target.dead = true
+				delete state[roomName].alive[id]
 			}
-
+			break;
 		}
 	}
 }

@@ -10,49 +10,30 @@ socket.on('roomPlayers', handleRoomPlayers)
 
 socket.on('startGame', handleStartGame)
 socket.on('winner', handleWin)
+socket.on('needPlayers', () => showError(lobbyError, 'Wait for another player before starting.'))
 
 function setId(id){
 	myID = id
 }
 
 function handleUnknownGame(){
-	reset();
-	alert('Unknown Game')
+	reset('Room not found. Check the code and try again.');
 }
 
 function handleTooManyPlayers(){
-	reset();
-	alert('in Progress')
+	reset('This room is full or already in progress.');
 }
 
-function reset() {
+function reset(message) {
 	playerNumber = null;
-	gameCodeInput.value = "";
-	gameCodeDisplay.innerText = "";
-	initialScreen.style.display = "block";
-	gameScreen.style.display = "none";
-}
-
-function sendMousePosition() {
-	console.log(`send`)
-	setInterval(function() {
-	  socket.emit('mousePos', mousePos)
-	}, 100);
+	gameCode = null;
+	showScreen(initialScreen);
+	showError(menuError, message);
 }
 
 function handleWin(id) {
-	var winner;
-	for (i in players){
-		if (Object.keys(players[i])[0] === id){
-			const textSample = new PIXI.Text(`${players[i][Object.keys(players[i])[0]]} won!` , {
-		        fontFamily: 'Snippet',
-		        fontSize: sizingObjects(50),
-		        fill: 'white',
-		        align: 'left',
-		    });
-		    textSample.position.set(50, 200);
-
-		    app.stage.addChild(textSample);
-		}
-	}
+	const winner = players.find(player => Object.keys(player)[0] === id);
+	const title = !id ? 'Draw!' : id === myID ? 'You won!' : `${winner ? Object.values(winner)[0] : 'Another player'} won!`;
+	document.getElementById('resultTitle').textContent = title;
+	document.getElementById('gameResult').hidden = false;
 }
