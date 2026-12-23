@@ -141,7 +141,7 @@ function renderAvailableRooms(rooms) {
     const code = document.createElement('strong');
     code.textContent = room.code;
     const count = document.createElement('span');
-    count.textContent = `${room.players} / ${room.capacity} players · Join →`;
+    count.textContent = `${room.players} / ${room.capacity} · ${room.mode === 'bomb' ? 'Bomb round' : room.respawn ? 'Respawn' : 'Elimination'} · Join →`;
     button.append(code, count);
     button.addEventListener('click', () => joinRoom(room.code));
     container.appendChild(button);
@@ -201,6 +201,28 @@ function joinRoom(roomCode) {
   showScreen(lobby);
 }
 document.getElementById('startGame').addEventListener('click', () => socket.emit('gameStatus', gameCode));
+document.getElementById('exitMatchButton').addEventListener('click', backToMenu);
+const roomModeInput = document.getElementById('roomMode');
+const respawnRuleInput = document.getElementById('respawnRule');
+let roomHostId = null;
+function sendRoomRules() {
+  if (myID !== roomHostId) return;
+  socket.emit('setRoomRules', { mode: roomModeInput.value, respawn: respawnRuleInput.checked });
+}
+roomModeInput.addEventListener('change', sendRoomRules);
+respawnRuleInput.addEventListener('change', sendRoomRules);
+socket.on('roomRules', rules => {
+  roomHostId = rules.hostId;
+  roomModeInput.value = rules.mode;
+  respawnRuleInput.checked = !!rules.respawn;
+  const bomb = rules.mode === 'bomb';
+  roomModeInput.disabled = myID !== roomHostId;
+  respawnRuleInput.disabled = bomb || myID !== roomHostId;
+  document.getElementById('rulesSummary').textContent = bomb
+    ? 'Attackers plant at A or B. Defenders defuse. No respawns.'
+    : rules.respawn ? '3 minute match. Most eliminations wins.' : 'Last player standing wins.';
+  startGameButton.hidden = myID !== roomHostId;
+});
 document.getElementById('leaveGameButton').addEventListener('click', backToMenu);
 document.getElementById('backToMenuButton').addEventListener('click', backToMenu);
 document.querySelectorAll('.slot-button').forEach(button => button.addEventListener('click', () => socket.emit('switchGun', Number(button.dataset.slot))));
@@ -228,6 +250,7 @@ function backToMenu() {
   document.getElementById('health').replaceChildren();
   document.getElementById('gameResult').hidden = true;
   gameCode = null;
+  roomHostId = null;
   players = [];
   playerDead = false;
   player = {};
@@ -245,6 +268,7 @@ function backToMenu() {
   targetCameraY = 0;
   cameraReady = false;
   latestGameState = null;
+  if (typeof resetTactical === 'function') resetTactical();
   pointerScreenX = null;
   pointerScreenY = null;
   zoomLevel = DEFAULT_ZOOM;

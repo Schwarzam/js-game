@@ -31,9 +31,13 @@ function reset(message) {
 	showError(menuError, message);
 }
 
-function handleWin(id) {
-	const winner = players.find(player => Object.keys(player)[0] === id);
-	const title = !id ? 'Draw!' : id === myID ? 'You won!' : `${winner ? Object.values(winner)[0] : 'Another player'} won!`;
+function handleWin(result) {
+ const id = result && typeof result === 'object' ? result.id : result;
+ const team = result && typeof result === 'object' ? result.team : null;
+ const winner = players.find(player => Object.keys(player)[0] === id);
+ const myTeam = latestGameState?.[myID]?.team;
+ const title = team ? (team === myTeam ? 'Your team won!' : `${team === 'attack' ? 'Attackers' : 'Defenders'} won!`)
+   : !id ? 'Draw!' : id === myID ? 'You won!' : `${winner ? Object.values(winner)[0] : 'Another player'} won!`;
 	document.getElementById('resultTitle').textContent = title;
 	document.getElementById('gameResult').hidden = false;
 }

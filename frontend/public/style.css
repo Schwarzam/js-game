@@ -90,3 +90,17 @@ body { background: radial-gradient(circle at 80% 12%, #1c3640 0, transparent 32%
 .touch-playing .slot-button { padding: 5px 6px; margin-right: 2px; font-size: 10px; }
 .touch-playing .zoom-controls { gap: 3px; } .touch-playing .zoom-controls button { width: 24px; height: 24px; }
 .touch-playing .result-overlay { z-index: 10; }
+.room-rules { display: grid; gap: 10px; margin-top: 24px; padding: 16px; border: 1px solid #48636a; border-radius: 10px; background: #142329; }
+.room-rules h2 { margin-bottom: 4px; }
+.room-rules select { min-height: 40px; padding: 0 10px; border: 1px solid #67847e; border-radius: 7px; color: #ecfff4; background: #203431; font: inherit; }
+.room-rules .rule-check { display: flex; align-items: center; gap: 8px; letter-spacing: 0; font-size: 13px; }
+.room-rules .rule-check input { width: 18px; min-height: 18px; margin: 0; }
+.room-rules p { margin: 0; color: #b6cbbf; font-size: 12px; }
+#objectiveHud { color: #f3cf87; font-weight: 800; white-space: nowrap; }
+.tactical-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.tactical-actions button { padding: 8px 12px; border: 1px solid #6f8988; border-radius: 7px; color: #eef9f3; background: #22383d; font-size: 12px; font-weight: 800; touch-action: none; }
+.tactical-actions button:active { background: #476366; }
+.flash-overlay { position: absolute; inset: 0; z-index: 8; background: #fff; pointer-events: none; }
+.touch-playing .tactical-actions { position: absolute; right: 12px; bottom: 122px; z-index: 7; flex-direction: column; margin: 0; }
+.touch-playing .tactical-actions button { border-radius: 20px; background: #22383d99; backdrop-filter: blur(3px); }
+.touch-playing #exitMatchButton { padding: 3px 5px; font-size: 10px; }

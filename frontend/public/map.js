@@ -3,6 +3,10 @@ const arenaMap = {
   width: 1900,
   height: 1200,
   healPoint: { x: 950, y: 600, size: 72, amount: 30, cooldown: 8000 },
+  bombSites: [
+    { id: 'A', x: 610, y: 390, radius: 80 },
+    { id: 'B', x: 1290, y: 810, radius: 80 }
+  ],
   obstacles: [
     { x: 390, y: 245, width: 140, height: 130 },
     { x: 875, y: 225, width: 150, height: 120 },

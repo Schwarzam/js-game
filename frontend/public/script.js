@@ -2,6 +2,7 @@ const socket = io('/')
 
 function handleGameState(data){
     if (!app || !worldLayer || !data) return;
+    latestGameState = data;
     for (const [id, update] of Object.entries(data)) {
       if (!player[id]) continue;
       if (lastHealth[id] !== undefined && update.health < lastHealth[id]) showHit(id);
@@ -11,13 +12,22 @@ function handleGameState(data){
       if (id === myID) updateWeaponHud(update);
       walk(update, id);
       displayHealth(update, id);
+      const score = document.getElementById(id)?.parentElement;
+      if (score) {
+        const team = update.team === 'attack' ? 'ATK' : update.team === 'defend' ? 'DEF' : '';
+        score.title = `${team ? team + ' · ' : ''}${update.kills || 0} eliminations`;
+      }
       if (update.dead) {
         if (id === myID) playerDead = true;
         if (player[id].direction !== 'dead') { player[id].textures = playerSheet.dead; player[id].direction = 'dead'; }
         player[id].gun.visible = false;
+      } else if (player[id].direction === 'dead') {
+        player[id].direction = null;
+        player[id].textures = playerSheet.standSouth;
+        player[id].gun.visible = true;
+        if (id === myID) playerDead = false;
       }
     }
-    latestGameState = data;
     updateCamera(data[myID]);
 }
 
@@ -125,6 +135,7 @@ function doneLoading(e) {
 	}
 	
 	app.ticker.add(gameLoop);
+	if (typeof setupTactical === 'function') setupTactical();
 }
 
 function updateCamera(localPlayer) {
@@ -179,7 +190,7 @@ function updateEnemyArrows(states) {
       enemyArrows[id] = arrow;
     }
     const arrow = enemyArrows[id];
-    arrow.visible = !onScreen;
+    arrow.visible = !onScreen && (typeof canSeeEnemy !== 'function' || canSeeEnemy(opponent));
     if (onScreen) continue;
     const dx = opponent.pos.x - (cameraX + visibleWidth / 2);
     const dy = opponent.pos.y - (cameraY + visibleHeight / 2);
@@ -237,6 +248,10 @@ function createMap() {
       ground.beginFill(0xe4c68a, 0.85).drawRect((x + offset) * s, (y + height - 15) * s, 12 * s, 5 * s).endFill();
     }
   }
+  for (const site of arenaMap.bombSites) {
+    ground.lineStyle(4 * s, 0xf0c574, 0.8).beginFill(0x7d5b32, 0.25)
+      .drawCircle(site.x * s, site.y * s, site.radius * s).endFill();
+  }
   const station = arenaMap.healPoint;
   const hx = (station.x - station.size / 2) * s;
   const hy = (station.y - station.size / 2) * s;
@@ -246,6 +261,12 @@ function createMap() {
     .drawRect((station.x - 7) * s, (station.y - 23) * s, 14 * s, 46 * s)
     .drawRect((station.x - 23) * s, (station.y - 7) * s, 46 * s, 14 * s).endFill();
   worldLayer.addChild(ground);
+  for (const site of arenaMap.bombSites) {
+    const label = new PIXI.Text(site.id, { fontFamily: 'Arial', fontSize: sizingObjects(32), fontWeight: 'bold', fill: 0xf8d79a });
+    label.anchor.set(0.5);
+    label.position.set(site.x * s, site.y * s);
+    worldLayer.addChild(label);
+  }
   const healLabel = new PIXI.Text('HEAL +30', { fontFamily: 'Arial', fontSize: sizingObjects(13), fontWeight: 'bold', fill: 0xa8f1b7 });
   healLabel.anchor.set(0.5);
   healLabel.position.set(station.x * s, (station.y + station.size / 2 + 18) * s);
@@ -284,7 +305,8 @@ function spawnImpact(x, y, color, count) {
     const spark = new PIXI.Graphics();
     spark.beginFill(i % 2 ? 0xffdfa2 : color).drawRect(0, 0, sizingObjects(2 + Math.random() * 3), sizingObjects(2 + Math.random() * 3)).endFill();
     spark.position.set(x, y);
-    worldLayer.addChild(spark);
+    if (visionShade) worldLayer.addChildAt(spark, worldLayer.getChildIndex(visionShade));
+    else worldLayer.addChild(spark);
     const angle = Math.random() * Math.PI * 2;
     hitEffects.push({ spark, vx: Math.cos(angle) * sizingObjects(140), vy: Math.sin(angle) * sizingObjects(140), life: 0.35 });
   }
@@ -402,6 +424,7 @@ function gameLoop(delta) {
     sprite.nameTop.position.set(sprite.x - sizingObjects(20), sprite.y - sizingObjects(40));
   }
   advanceCamera(seconds);
+  if (typeof updateTactical === 'function') updateTactical(seconds);
   for (const id of Object.keys(hitFlash)) {
     hitFlash[id] -= seconds;
     if (hitFlash[id] <= 0) { if (player[id]) player[id].tint = 0xffffff; delete hitFlash[id]; }
@@ -469,7 +492,10 @@ function createScoreBoard(data){
 
 function displayHealth(data, id){
 	const element = document.getElementById(id);
-	if (element && element.textContent !== String(data.health)) element.textContent = data.health;
+	if (!element) return;
+	const visible = id === myID || typeof canSeeEnemy !== 'function' || canSeeEnemy(data);
+	const value = visible ? String(data.health) : '—';
+	if (element.textContent !== value) element.textContent = value;
 }
 
 

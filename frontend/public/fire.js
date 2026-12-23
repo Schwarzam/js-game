@@ -49,7 +49,8 @@ function createBullet(newBullet) {
 	bullet.x = sizingObjects(newBullet.posX);
 	bullet.y = sizingObjects(newBullet.posY);
 
-	worldLayer.addChild(bullet);
+	if (visionShade) worldLayer.addChildAt(bullet, worldLayer.getChildIndex(visionShade));
+	else worldLayer.addChild(bullet);
 	return bullet
 }
 

@@ -24,7 +24,8 @@ function gameState() {
   return {
     gameMode: '', players: {},
     bullets: { numBullets: 0, newBullets: {}, bullets: {} },
-    alive: {}, gameOver: false
+    alive: {}, gameOver: false, rules: { mode: 'elimination', respawn: false },
+    bomb: null, grenades: [], nextGrenadeId: 0, startedAt: 0, hostId: null
   };
 }
 
@@ -32,7 +33,9 @@ function playerDefault(spawn) {
   return {
     pos: { ...spawn }, vel: { x: 0, y: 0 }, health: 100,
     gunState: {}, loadout: ['scout', 'desert_eagle'], activeSlot: 0,
-    lastFire: 0, lastHeal: 0, mousePos: { x: 0, y: 0 }
+    lastFire: 0, lastHeal: 0, mousePos: { x: 0, y: 0 },
+    team: null, kills: 0, deaths: 0, respawnAt: 0,
+    grenades: { flash: 1, smoke: 1 }
   };
 }
 

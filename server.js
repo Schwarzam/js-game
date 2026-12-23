@@ -8,6 +8,7 @@ const { makeid } = require('./server/utils')
 // const { startGameInterval } = require('./server/gameSocket')
 const { gameLoop, initGame, addPlayer, setPlayerLoadout, switchPlayerGun } = require('./server/gameState')
 const arenaMap = require('./frontend/public/map')
+const tactics = require('./server/tactics')
 
 const state = {};
 const clientRooms = {};
@@ -22,7 +23,8 @@ function availableRooms() {
 	return Object.keys(state).filter(code => {
 		const room = io.sockets.adapter.rooms.get(code);
 		return room && room.size > 0 && room.size < 10 && !state[code].onGoing;
-	}).map(code => ({ code, players: io.sockets.adapter.rooms.get(code).size, capacity: 10 }));
+	}).map(code => ({ code, players: io.sockets.adapter.rooms.get(code).size, capacity: 10,
+		mode: state[code].rules.mode, respawn: state[code].rules.respawn }));
 }
 
 function publishRooms() { io.emit('availableRooms', availableRooms()); }
@@ -34,8 +36,11 @@ function leaveGame(client) {
 	delete clientRooms[client.id];
 	const game = state[roomName];
 	if (!game) return;
+	if (game.bomb?.carrier === client.id) dropBomb(game, client.id);
+	if (game.bomb?.interaction?.id === client.id) game.bomb.interaction = null;
 	delete game.players[client.id];
 	delete game.alive[client.id];
+	if (game.hostId === client.id) game.hostId = Object.keys(game.players)[0] || null;
 	const room = io.sockets.adapter.rooms.get(roomName);
 	if (!room || room.size === 0) {
 		clearInterval(gameIntervals[roomName]);
@@ -43,6 +48,7 @@ function leaveGame(client) {
 		delete state[roomName];
 	} else {
 		io.to(roomName).emit('roomPlayers', roomPlayers(roomName));
+		io.to(roomName).emit('roomRules', { ...game.rules, hostId: game.hostId });
 		if (game.onGoing && !game.gameOver) checkWin(roomName);
 	}
 	publishRooms();
@@ -66,12 +72,14 @@ io.on('connection', client => {
 		client.emit('gameCode', roomName);
 
 		state[roomName] = initGame(client.id);
+		state[roomName].hostId = client.id;
 		client.join(roomName)
 
 		setLoadout(client, ['scout', 'desert_eagle'])
 		state[roomName].gameMode = 'PVP'
 
 		io.to(roomName).emit('roomPlayers', roomPlayers(roomName));
+		client.emit('roomRules', { ...state[roomName].rules, hostId: client.id });
 		publishRooms();
 	})
 
@@ -104,6 +112,7 @@ io.on('connection', client => {
 		setLoadout(client, ['scout', 'desert_eagle'])
 
 		io.to(gameCode).emit('roomPlayers', roomPlayers(gameCode));
+		client.emit('roomRules', { ...state[gameCode].rules, hostId: state[gameCode].hostId });
 		publishRooms();
 	})
 
@@ -112,9 +121,13 @@ io.on('connection', client => {
 
 	
 	client.on('mousePos', function(mousePos){
+		if (!mousePos || !Number.isFinite(mousePos.x) || !Number.isFinite(mousePos.y)) return;
 		try{
 			const roomName = clientRooms[client.id];
-			state[roomName].players[client.id].mousePos = mousePos
+			state[roomName].players[client.id].mousePos = {
+				x: Math.max(0, Math.min(arenaMap.width, mousePos.x)),
+				y: Math.max(0, Math.min(arenaMap.height, mousePos.y))
+			};
 		}catch(err){
 
 		}
@@ -131,6 +144,24 @@ io.on('connection', client => {
 		const roomName = clientRooms[client.id];
 		if (roomName && state[roomName] && !state[roomName].onGoing) setLoadout(client, loadout);
 	});
+	client.on('setRoomRules', input => {
+		const roomName = clientRooms[client.id];
+		const game = state[roomName];
+		if (!game || game.hostId !== client.id || game.onGoing) return;
+		game.rules = tactics.validRules(input);
+		io.to(roomName).emit('roomRules', { ...game.rules, hostId: game.hostId });
+		publishRooms();
+	});
+	client.on('throwGrenade', input => {
+		const roomName = clientRooms[client.id], game = state[roomName];
+		if (!game?.onGoing || game.gameOver) return;
+		if (tactics.throwGrenade(game, client.id, input)) emitTacticalState(roomName);
+	});
+	client.on('bombInteract', pressed => {
+		const roomName = clientRooms[client.id], game = state[roomName];
+		if (!game?.onGoing || game.gameOver) return;
+		if (tactics.interactBomb(game, client.id, !!pressed)) emitTacticalState(roomName);
+	});
 	client.on('switchGun', slot => {
 		const roomName = clientRooms[client.id];
 		const game = state[roomName];
@@ -139,7 +170,7 @@ io.on('connection', client => {
 	});
 
 	client.on('gameStatus', function(code){
-		if (clientRooms[client.id] !== code || !state[code] || state[code].onGoing) return;
+		if (clientRooms[client.id] !== code || !state[code] || state[code].onGoing || state[code].hostId !== client.id) return;
 		const members = io.sockets.adapter.rooms.get(code);
 		if (!members || members.size < 2) {
 			client.emit('needPlayers');
@@ -147,7 +178,9 @@ io.on('connection', client => {
 		}
 		state[code].alive = Object.fromEntries(Object.keys(state[code].players).map(id => [id, 0]));
 		state[code].onGoing = true;
+		tactics.startMatch(state[code]);
 		publishRooms();
+		emitTacticalState(code);
 		io.sockets.in(code)
 			.emit('startGame', 'start');
 		startGameInterval(code);
@@ -221,6 +254,14 @@ function startGameInterval(roomName) {
 			return;
 		}
 		gameLoop(state[roomName]);
+		tactics.updateRespawns(state[roomName]);
+		const flashes = tactics.tickGrenades(state[roomName]);
+		for (const flash of flashes) io.to(flash.id).emit('flash', flash.duration);
+		if (tactics.tickBomb(state[roomName])) checkWin(roomName);
+		if (!state[roomName].lastTacticalBroadcast || Date.now() - state[roomName].lastTacticalBroadcast >= 100) {
+			emitTacticalState(roomName);
+			state[roomName].lastTacticalBroadcast = Date.now();
+		}
 		emitNewBullets(roomName);
 		updateBullets(roomName);
 		emitGameState(roomName);
@@ -235,12 +276,48 @@ function startGameInterval(roomName) {
 }
 
 function checkWin(roomName) {
-	if (Object.keys(state[roomName].alive).length <= 1 && state[roomName].gameMode === 'PVP'){
-				state[roomName].gameOver = true
-				const winner = Object.keys(state[roomName].alive)[0] || null;
-				io.sockets.in(roomName)
-					.emit('winner', winner)
+	const game = state[roomName];
+	if (!game || game.gameOver || !game.onGoing) return;
+	if (game.rules.mode === 'bomb') {
+		const bomb = game.bomb;
+		const attackers = Object.entries(game.players).filter(([, p]) => p.team === 'attack' && !p.dead);
+		const defenders = Object.entries(game.players).filter(([, p]) => p.team === 'defend' && !p.dead);
+		const winnerTeam = bomb?.status === 'exploded' ? 'attack' : bomb?.status === 'defused' ? 'defend'
+			: !defenders.length ? 'attack' : !attackers.length && bomb?.status !== 'planted' ? 'defend'
+			: Date.now() - game.startedAt >= tactics.ROUND_MS && bomb?.status !== 'planted' ? 'defend' : null;
+		if (winnerTeam) finishGame(roomName, null, winnerTeam);
+		return;
 	}
+	if (game.rules.respawn) {
+		if (Date.now() - game.startedAt >= tactics.ROUND_MS) {
+			const ordered = Object.entries(game.players).sort((a, b) => b[1].kills - a[1].kills);
+			finishGame(roomName, ordered.length > 1 && ordered[0][1].kills === ordered[1][1].kills ? null : ordered[0]?.[0] || null);
+		}
+	} else if (Object.keys(game.alive).length <= 1) finishGame(roomName, Object.keys(game.alive)[0] || null);
+}
+
+function finishGame(roomName, winner, team = null) {
+	const game = state[roomName];
+	if (!game || game.gameOver) return;
+	game.gameOver = true;
+	io.to(roomName).emit('winner', { id: winner, team });
+}
+
+function emitTacticalState(roomName) {
+	const game = state[roomName];
+	if (!game) return;
+	io.to(roomName).emit('tacticalState', { rules: game.rules, bomb: game.bomb,
+		grenades: game.grenades, startedAt: game.startedAt, now: Date.now() });
+}
+
+function dropBomb(game, id) {
+	if (!game.bomb || game.bomb.status !== 'carried' || game.bomb.carrier !== id) return;
+	const player = game.players[id];
+	game.bomb.status = 'dropped';
+	game.bomb.carrier = null;
+	game.bomb.x = player.pos.x;
+	game.bomb.y = player.pos.y;
+	game.bomb.interaction = null;
 }
 
 function emitGameState(roomName){
@@ -319,13 +396,18 @@ function checkIfHit(roomName, bullet, bulletId){
 	for (const id of Object.keys(state[roomName].players)){
 		
 		const target = state[roomName].players[id];
-		if (target.dead || id === bullet.owner) continue;
+		if (target.dead || id === bullet.owner ||
+			(state[roomName].rules.mode === 'bomb' && target.team === state[roomName].players[bullet.owner]?.team)) continue;
 		if (bullet.posX > target.pos.x - 13 && bullet.posX < target.pos.x + 13 && bullet.posY > target.pos.y - 32 && bullet.posY < target.pos.y + 32){
 			target.health = Math.max(0, target.health - bullet.damage);
 			state[roomName].bullets.bullets[bulletId].dead = true
 
 			if (target.health === 0){
 				target.dead = true
+				target.deaths++;
+				if (state[roomName].players[bullet.owner]) state[roomName].players[bullet.owner].kills++;
+				if (state[roomName].rules.respawn) target.respawnAt = Date.now() + tactics.RESPAWN_MS;
+				dropBomb(state[roomName], id);
 				delete state[roomName].alive[id]
 			}
 			break;
