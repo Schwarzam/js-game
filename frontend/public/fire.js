@@ -8,10 +8,10 @@ gameScreen.addEventListener("mousemove", updateMousePos);
 function updateMousePos(e) {
 	if (!app || e.target !== app.view) return;
 	const rect = app.view.getBoundingClientRect();
-	pointerScreenX = (e.clientX - rect.left) * VIEW_WIDTH / rect.width;
-	pointerScreenY = (e.clientY - rect.top) * VIEW_HEIGHT / rect.height;
-	mousePos.x = cameraX + pointerScreenX;
-	mousePos.y = cameraY + pointerScreenY;
+	pointerScreenX = (e.clientX - rect.left) / rect.width;
+	pointerScreenY = (e.clientY - rect.top) / rect.height;
+	mousePos.x = cameraX + pointerScreenX * visibleWorldWidth();
+	mousePos.y = cameraY + pointerScreenY * visibleWorldHeight();
 }
 
 let bullets = {};

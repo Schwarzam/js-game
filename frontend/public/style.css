@@ -53,10 +53,15 @@ input:focus { border-color: #91ebbd; box-shadow: 0 0 0 3px #91ebbd2b; } #gameCod
 .game-tools { display: flex; gap: 20px; align-items: center; font-size: 13px; } #weaponHud { color: #a4efb9; font-weight: 700; }
 .slot-button { color: #c9e7d3; background: #203431; border: 1px solid #547765; border-radius: 7px; padding: 7px 10px; margin-right: 5px; font-size: 12px; }
 .slot-button.active { color: #10241d; background: #a4efb9; border-color: #a4efb9; }
+.zoom-controls { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; color: #d7f1df; }
+.zoom-controls button { width: 29px; height: 29px; color: #e9fff0; background: #203431; border: 1px solid #547765; border-radius: 6px; font-size: 18px; line-height: 1; }
+.zoom-controls button:hover:not(:disabled) { border-color: #a4efb9; background: #315145; }
+.zoom-controls span { min-width: 38px; text-align: center; font-size: 12px; }
 #GAME { display: flex; justify-content: center; overflow: auto; } #GAME canvas { max-width: 100%; height: auto; }
 .result-overlay { position: absolute; inset: 0; display: grid; place-items: center; background: #091210bb; } .result-card { width: min(90%, 360px); background: #192527; border: 1px solid #83cba1; border-radius: 18px; padding: 30px; text-align: center; } .result-card h2 { font-size: 28px; margin: 14px 0 22px; }
 @media (max-width: 550px) { .header-tag { display: none; } .menu-card { padding: 26px; } }
 @media (max-width: 760px) { .lobby-layout { grid-template-columns: 1fr; } .game-hud { flex-direction: column; gap: 4px; } }
+@media (max-width: 760px) { .game-tools { flex-wrap: wrap; gap: 8px; } }
 body { background: radial-gradient(circle at 80% 12%, #1c3640 0, transparent 32%), #0e1820; }
 .site-header { border-bottom: 1px solid #36515b; }
 .menu-card { background: #19272e; border-color: #435c64; border-radius: 12px; box-shadow: 0 24px 60px #0009; }

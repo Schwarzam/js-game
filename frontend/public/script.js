@@ -29,6 +29,11 @@ let geralConstant;
 let geralWidth;
 const VIEW_WIDTH = 1300;
 const VIEW_HEIGHT = 780;
+const MIN_ZOOM = 0.7;
+const MAX_ZOOM = 1.5;
+const DEFAULT_ZOOM = 0.8;
+let zoomLevel = DEFAULT_ZOOM;
+let targetZoom = DEFAULT_ZOOM;
 let worldLayer;
 let arrowLayer;
 let enemyArrows = {};
@@ -55,6 +60,21 @@ function reverseSizingObjects(num){
 	return num / geralConstant;
 }
 
+function visibleWorldWidth() { return VIEW_WIDTH / zoomLevel; }
+function visibleWorldHeight() { return VIEW_HEIGHT / zoomLevel; }
+
+function updateZoomControls() {
+  document.getElementById('zoomLevelLabel').textContent = `${Math.round(targetZoom * 100)}%`;
+  document.getElementById('zoomOutButton').disabled = targetZoom <= MIN_ZOOM;
+  document.getElementById('zoomInButton').disabled = targetZoom >= MAX_ZOOM;
+}
+
+function changeZoom(step) {
+  if (!app) return;
+  targetZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.round((targetZoom + step) * 10) / 10));
+  updateZoomControls();
+}
+
 function init() {
 	sendMousePosition()
 
@@ -74,6 +94,11 @@ function init() {
     })
 
     document.getElementById('GAME').appendChild(app.view);
+    app.view.addEventListener('wheel', event => {
+      event.preventDefault();
+      changeZoom(event.deltaY < 0 ? 0.1 : -0.1);
+    }, { passive: false });
+    updateZoomControls();
     app.loader.load(doneLoading);
 
     window.addEventListener("keydown", keysDown)
@@ -83,6 +108,7 @@ function init() {
 
 function doneLoading(e) {
 	worldLayer = new PIXI.Container();
+	worldLayer.scale.set(zoomLevel);
 	arrowLayer = new PIXI.Container();
 	app.stage.addChild(worldLayer, arrowLayer);
 	createPlayerSheet();
@@ -100,37 +126,48 @@ function doneLoading(e) {
 
 function updateCamera(localPlayer) {
   if (!localPlayer) return;
-  targetCameraX = Math.max(0, Math.min(arenaMap.width - VIEW_WIDTH, localPlayer.pos.x - VIEW_WIDTH / 2));
-  targetCameraY = Math.max(0, Math.min(arenaMap.height - VIEW_HEIGHT, localPlayer.pos.y - VIEW_HEIGHT / 2));
+  const visibleWidth = visibleWorldWidth();
+  const visibleHeight = visibleWorldHeight();
+  targetCameraX = Math.max(0, Math.min(arenaMap.width - visibleWidth, localPlayer.pos.x - visibleWidth / 2));
+  targetCameraY = Math.max(0, Math.min(arenaMap.height - visibleHeight, localPlayer.pos.y - visibleHeight / 2));
   if (!cameraReady) {
     cameraX = targetCameraX;
     cameraY = targetCameraY;
     cameraReady = true;
-    worldLayer.position.set(-cameraX * geralConstant, -cameraY * geralConstant);
+    worldLayer.position.set(-cameraX * geralConstant * zoomLevel, -cameraY * geralConstant * zoomLevel);
   }
 }
 
 function advanceCamera(seconds) {
   if (!cameraReady) return;
+  const zoomBlend = 1 - Math.exp(-10 * seconds);
+  zoomLevel += (targetZoom - zoomLevel) * zoomBlend;
+  if (Math.abs(targetZoom - zoomLevel) < 0.001) zoomLevel = targetZoom;
+  worldLayer.scale.set(zoomLevel);
+  if (latestGameState && latestGameState[myID]) updateCamera(latestGameState[myID]);
+  cameraX = Math.min(cameraX, Math.max(0, arenaMap.width - visibleWorldWidth()));
+  cameraY = Math.min(cameraY, Math.max(0, arenaMap.height - visibleWorldHeight()));
   const blend = 1 - Math.exp(-8 * seconds);
   cameraX += (targetCameraX - cameraX) * blend;
   cameraY += (targetCameraY - cameraY) * blend;
-  worldLayer.position.set(-cameraX * geralConstant, -cameraY * geralConstant);
+  worldLayer.position.set(-cameraX * geralConstant * zoomLevel, -cameraY * geralConstant * zoomLevel);
   if (pointerScreenX !== null) {
-    mousePos.x = cameraX + pointerScreenX;
-    mousePos.y = cameraY + pointerScreenY;
+    mousePos.x = cameraX + pointerScreenX * visibleWorldWidth();
+    mousePos.y = cameraY + pointerScreenY * visibleWorldHeight();
   }
   if (latestGameState) updateEnemyArrows(latestGameState);
 }
 
 function updateEnemyArrows(states) {
+  const visibleWidth = visibleWorldWidth();
+  const visibleHeight = visibleWorldHeight();
   for (const [id, opponent] of Object.entries(states)) {
     if (id === myID || opponent.dead) {
       if (enemyArrows[id]) enemyArrows[id].visible = false;
       continue;
     }
-    const onScreen = opponent.pos.x >= cameraX && opponent.pos.x <= cameraX + VIEW_WIDTH &&
-      opponent.pos.y >= cameraY && opponent.pos.y <= cameraY + VIEW_HEIGHT;
+    const onScreen = opponent.pos.x >= cameraX && opponent.pos.x <= cameraX + visibleWidth &&
+      opponent.pos.y >= cameraY && opponent.pos.y <= cameraY + visibleHeight;
     if (!enemyArrows[id]) {
       const arrow = new PIXI.Graphics();
       arrow.lineStyle(2, 0x10232b).beginFill(0xffcf83)
@@ -141,13 +178,13 @@ function updateEnemyArrows(states) {
     const arrow = enemyArrows[id];
     arrow.visible = !onScreen;
     if (onScreen) continue;
-    const dx = opponent.pos.x - (cameraX + VIEW_WIDTH / 2);
-    const dy = opponent.pos.y - (cameraY + VIEW_HEIGHT / 2);
-    const margin = 26 / geralConstant;
-    const reach = Math.min((VIEW_WIDTH / 2 - margin) / Math.max(Math.abs(dx), 1),
-      (VIEW_HEIGHT / 2 - margin) / Math.max(Math.abs(dy), 1));
-    arrow.position.set((VIEW_WIDTH / 2 + dx * reach) * geralConstant,
-      (VIEW_HEIGHT / 2 + dy * reach) * geralConstant);
+    const dx = opponent.pos.x - (cameraX + visibleWidth / 2);
+    const dy = opponent.pos.y - (cameraY + visibleHeight / 2);
+    const margin = 26 / (geralConstant * zoomLevel);
+    const reach = Math.min((visibleWidth / 2 - margin) / Math.max(Math.abs(dx), 1),
+      (visibleHeight / 2 - margin) / Math.max(Math.abs(dy), 1));
+    arrow.position.set((visibleWidth / 2 + dx * reach) * geralConstant * zoomLevel,
+      (visibleHeight / 2 + dy * reach) * geralConstant * zoomLevel);
     arrow.rotation = Math.atan2(dy, dx);
   }
   for (const id of Object.keys(enemyArrows)) {

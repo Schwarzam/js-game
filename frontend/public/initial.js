@@ -203,6 +203,8 @@ document.getElementById('startGame').addEventListener('click', () => socket.emit
 document.getElementById('leaveGameButton').addEventListener('click', backToMenu);
 document.getElementById('backToMenuButton').addEventListener('click', backToMenu);
 document.querySelectorAll('.slot-button').forEach(button => button.addEventListener('click', () => socket.emit('switchGun', Number(button.dataset.slot))));
+document.getElementById('zoomOutButton').addEventListener('click', () => changeZoom(-0.1));
+document.getElementById('zoomInButton').addEventListener('click', () => changeZoom(0.1));
 document.getElementById('copyCodeButton').addEventListener('click', async event => {
   try {
     await navigator.clipboard.writeText(gameCode);
@@ -243,6 +245,9 @@ function backToMenu() {
   latestGameState = null;
   pointerScreenX = null;
   pointerScreenY = null;
+  zoomLevel = DEFAULT_ZOOM;
+  targetZoom = DEFAULT_ZOOM;
+  updateZoomControls();
   gameCodeInput.value = '';
   showScreen(initialScreen);
 }

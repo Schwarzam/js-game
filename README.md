@@ -26,3 +26,4 @@ Have fun!
 - Move with **W A S D**, aim and fire with the mouse, and switch weapons with **1** and **2**.
 - Stand on the green healing station to recover 30 health. Each player can heal once every eight seconds, up to 100 health.
 - The camera follows your character across the larger arena. Arrows at the edge of the screen point toward off-screen opponents.
+- Use the **+** and **−** buttons or the mouse wheel over the arena to zoom in and out.
