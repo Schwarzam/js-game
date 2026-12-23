@@ -69,3 +69,24 @@ body { background: radial-gradient(circle at 80% 12%, #1c3640 0, transparent 32%
 .primary-button:not(:disabled):hover { background: #c2ffd0; }
 .stats-panel, .room-code-panel { background: #142329; border-color: #48636a; }
 #GAME canvas { image-rendering: pixelated; }
+.touch-controls { position: absolute; inset: 0; z-index: 5; display: flex; align-items: flex-end; justify-content: space-between; padding: 0 18px max(12px, env(safe-area-inset-bottom)); pointer-events: none; }
+.touch-stick { position: relative; width: clamp(92px, 18vw, 132px); height: clamp(92px, 18vw, 132px); border: 2px solid #ffffff70; border-radius: 50%; background: #ffffff1f; backdrop-filter: blur(3px); pointer-events: auto; touch-action: none; user-select: none; }
+.stick-thumb { position: absolute; left: 50%; top: 50%; width: 42%; height: 42%; transform: translate(-50%, -50%); border: 2px solid #ffffffaa; border-radius: 50%; background: #ffffff65; }
+.stick-label { position: absolute; left: 50%; top: -20px; transform: translateX(-50%); color: #fff; font-size: 10px; font-weight: 800; letter-spacing: .1em; text-shadow: 0 1px 3px #000; }
+.touch-right { display: flex; align-items: flex-end; gap: clamp(12px, 3vw, 28px); }
+.touch-fire { width: clamp(72px, 13vw, 98px); height: clamp(72px, 13vw, 98px); margin-bottom: 12px; border: 2px solid #ffc3adad; border-radius: 50%; color: #fff; background: #e6716a66; font-weight: 900; letter-spacing: .07em; pointer-events: auto; touch-action: none; user-select: none; backdrop-filter: blur(3px); }
+.touch-fire:active { background: #f09a87aa; transform: scale(.96); }
+.rotate-overlay { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: 24px; color: white; background: #0b1820ee; text-align: center; }
+.rotate-overlay strong { font-size: 26px; } .rotate-overlay p { color: #c4d8cf; } .rotate-overlay button { padding: 12px 16px; border: 1px solid #a4efb9; border-radius: 9px; color: #12241b; background: #a4efb9; font-weight: 800; }
+.touch-playing { overflow: hidden; }
+.touch-playing .site-header { display: none; }
+.touch-playing .page { display: block; min-height: 100dvh; height: 100dvh; padding: 0; }
+.touch-playing #gameScreen { width: 100vw; height: 100dvh; }
+.touch-playing #GAME { width: 100%; height: 100%; overflow: hidden; }
+.touch-playing #GAME canvas { max-width: 100%; max-height: 100%; width: auto; height: auto; touch-action: none; }
+.touch-playing .game-hud { position: absolute; top: 0; left: 0; right: 0; z-index: 6; align-items: center; gap: 4px; min-height: 38px; padding: 3px max(8px, env(safe-area-inset-right)); background: #0d1b21a8; font-size: 10px; }
+.touch-playing .health-list { max-width: 40%; max-height: 32px; overflow: hidden; gap: 6px; }
+.touch-playing .game-tools { gap: 5px; font-size: 10px; }
+.touch-playing .slot-button { padding: 5px 6px; margin-right: 2px; font-size: 10px; }
+.touch-playing .zoom-controls { gap: 3px; } .touch-playing .zoom-controls button { width: 24px; height: 24px; }
+.touch-playing .result-overlay { z-index: 10; }

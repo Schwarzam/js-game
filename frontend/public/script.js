@@ -28,7 +28,7 @@ let playerSheet = {}
 let geralConstant;
 let geralWidth;
 const VIEW_WIDTH = 1300;
-const VIEW_HEIGHT = 780;
+let VIEW_HEIGHT = 780;
 const MIN_ZOOM = 0.7;
 const MAX_ZOOM = 1.5;
 const DEFAULT_ZOOM = 0.8;
@@ -81,8 +81,10 @@ function init() {
 	showScreen(gameScreen);
 	playerDead = false;
 
+	const phoneLandscape = isTouchDevice() && window.innerWidth > window.innerHeight;
+	VIEW_HEIGHT = phoneLandscape ? VIEW_WIDTH * window.innerHeight / window.innerWidth : 780;
 	const maxByHeight = Math.max(180, window.innerHeight - 225) * VIEW_WIDTH / VIEW_HEIGHT;
-	geralWidth = Math.min(1050, Math.max(180, window.innerWidth - 32), maxByHeight);
+	geralWidth = phoneLandscape ? window.innerWidth : Math.min(1050, Math.max(180, window.innerWidth - 32), maxByHeight);
 	geralConstant = geralWidth / VIEW_WIDTH;
 
 	socket.emit('geralConstant', geralConstant)
@@ -103,6 +105,7 @@ function init() {
 
     window.addEventListener("keydown", keysDown)
     window.addEventListener("keyup", keysUp)
+    setupMobileControls();
 
 }
 
@@ -382,6 +385,7 @@ function keysUp(e) {
 
 function gameLoop(delta) {
   const seconds = Math.min(delta / 60, 0.05);
+  if (mobileActive) updateTouchAim();
   const playerBlend = 1 - Math.exp(-18 * seconds);
   for (const sprite of Object.values(player)) {
     if (!sprite.positionInitialized) continue;
@@ -423,6 +427,12 @@ function gameLoop(delta) {
 		}
 		if (keys["83"]) {
 			socket.emit('keyDown', 83)
+		}
+		if (mobileActive) {
+			if (touchMoveVector.y < -0.25) socket.emit('keyDown', 87);
+			if (touchMoveVector.x < -0.25) socket.emit('keyDown', 65);
+			if (touchMoveVector.x > 0.25) socket.emit('keyDown', 68);
+			if (touchMoveVector.y > 0.25) socket.emit('keyDown', 83);
 		}
 	}
 }

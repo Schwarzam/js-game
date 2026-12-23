@@ -2,12 +2,12 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Oui Arena</title>
   <link rel="stylesheet" href="/style.css">
   <script src="/socket.io/socket.io.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pixi.js/5.1.4/pixi.min.js"></script>
-  <script src="/map.js" defer></script><script src="/weapons.js" defer></script><script src="/script.js" defer></script><script src="/initial.js" defer></script><script src="/socket.js" defer></script><script src="/fire.js" defer></script>
+  <script src="/map.js" defer></script><script src="/weapons.js" defer></script><script src="/script.js" defer></script><script src="/initial.js" defer></script><script src="/socket.js" defer></script><script src="/fire.js" defer></script><script src="/mobile.js" defer></script>
 </head>
 <body>
   <header class="site-header"><div class="brand"><span>✦</span> OUI <em>ARENA</em></div><span class="header-tag">MULTIPLAYER ARENA</span></header>
@@ -40,6 +40,8 @@
     </section>
     <section id="gameScreen" hidden>
       <div class="game-hud"><div id="health" class="health-list"></div><div class="game-tools"><div id="weaponHud"><button type="button" class="slot-button" data-slot="0" id="weaponSlot0">1 Scout</button><button type="button" class="slot-button" data-slot="1" id="weaponSlot1">2 Desert Eagle</button></div><div class="zoom-controls" aria-label="Map zoom"><button type="button" id="zoomOutButton" aria-label="Zoom out">−</button><span id="zoomLevelLabel">80%</span><button type="button" id="zoomInButton" aria-label="Zoom in">+</button></div><span id="ping"></span></div></div><div id="GAME"></div>
+      <div id="touchControls" class="touch-controls" hidden><div class="touch-stick move-stick" id="moveStick" aria-label="Move"><span class="stick-label">MOVE</span><div class="stick-thumb" id="moveThumb"></div></div><div class="touch-right"><div class="touch-stick aim-stick" id="aimStick" aria-label="Aim"><span class="stick-label">AIM</span><div class="stick-thumb" id="aimThumb"></div></div><button type="button" class="touch-fire" id="touchFireButton" aria-label="Fire weapon">FIRE</button></div></div>
+      <div id="rotateOverlay" class="rotate-overlay" hidden><div><strong>Rotate your phone</strong><p>Turn your device sideways to play.</p><button type="button" id="landscapeButton">Try fullscreen landscape</button></div></div>
       <div id="gameResult" class="result-overlay" hidden><div class="result-card"><p class="eyebrow">MATCH COMPLETE</p><h2 id="resultTitle"></h2><button type="button" class="primary-button" id="backToMenuButton">Back to menu</button></div></div>
     </section>
   </main>

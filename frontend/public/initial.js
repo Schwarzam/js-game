@@ -152,6 +152,7 @@ document.getElementById('refreshRoomsButton').addEventListener('click', () => so
 
 function showScreen(screen) {
   [insertName, initialScreen, lobby, gameScreen].forEach(item => item.hidden = item !== screen);
+  document.body.classList.toggle('touch-playing', screen === gameScreen && isTouchDevice());
 }
 function showError(element, message) {
   element.textContent = message;
@@ -217,6 +218,7 @@ document.getElementById('copyCodeButton').addEventListener('click', async event 
 
 function backToMenu() {
   socket.emit('leaveGame');
+  stopMobileControls();
   window.removeEventListener('keydown', keysDown);
   window.removeEventListener('keyup', keysUp);
   if (mousePositionInterval) clearInterval(mousePositionInterval);
@@ -248,6 +250,7 @@ function backToMenu() {
   zoomLevel = DEFAULT_ZOOM;
   targetZoom = DEFAULT_ZOOM;
   updateZoomControls();
+  VIEW_HEIGHT = 780;
   gameCodeInput.value = '';
   showScreen(initialScreen);
 }
@@ -264,11 +267,13 @@ function handleRoomPlayers(clients) {
   startGameButton.disabled = clients.length < 2;
   showError(lobbyError, '');
 }
-function handleStartGame() { init(); }
+function handleStartGame() { startGameForDevice(); }
 function handleGameCode(code) { gameCode = code; gameCodeDisplay.textContent = code; }
 function sendMousePosition() {
   if (mousePositionInterval) clearInterval(mousePositionInterval);
-  mousePositionInterval = setInterval(() => socket.emit('mousePos', mousePos), 100);
+  mousePositionInterval = setInterval(() => {
+    if (Number.isFinite(mousePos.x) && Number.isFinite(mousePos.y)) socket.emit('mousePos', mousePos);
+  }, 100);
 }
 let startTime;
 setInterval(() => { startTime = Date.now(); socket.emit('ping'); }, 2000);
