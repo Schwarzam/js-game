@@ -1,6 +1,24 @@
 const arenaMap = require('../frontend/public/map');
+const { weapons } = require('./weapons');
 
-module.exports = { gameState, gameLoop, initGame, addPlayer };
+module.exports = { gameState, gameLoop, initGame, addPlayer, setPlayerLoadout, switchPlayerGun };
+
+function setPlayerLoadout(player, loadout) {
+  const catalog = weapons();
+  if (!Array.isArray(loadout) || loadout.length !== 2 || loadout[0] === loadout[1] ||
+      !loadout.every(id => Object.prototype.hasOwnProperty.call(catalog, id))) return false;
+  player.loadout = [...loadout];
+  player.activeSlot = 0;
+  player.gunState = catalog[loadout[0]];
+  return true;
+}
+
+function switchPlayerGun(player, slot) {
+  if ((slot !== 0 && slot !== 1) || !player.loadout) return false;
+  player.activeSlot = slot;
+  player.gunState = weapons()[player.loadout[slot]];
+  return true;
+}
 
 function gameState() {
   return {
@@ -13,7 +31,8 @@ function gameState() {
 function playerDefault(spawn) {
   return {
     pos: { ...spawn }, vel: { x: 0, y: 0 }, health: 100,
-    gunState: {}, lastFire: 0, mousePos: { x: 0, y: 0 }
+    gunState: {}, loadout: ['scout', 'desert_eagle'], activeSlot: 0,
+    lastFire: 0, lastHeal: 0, mousePos: { x: 0, y: 0 }
   };
 }
 
@@ -47,6 +66,12 @@ function gameLoop(state) {
     // Resolve each axis separately so players can slide along cover.
     if (!blocked(x, player.pos.y)) player.pos.x = x;
     if (!blocked(player.pos.x, y)) player.pos.y = y;
+    const station = arenaMap.healPoint;
+    const insideStation = Math.abs(player.pos.x - station.x) <= station.size / 2 && Math.abs(player.pos.y - station.y) <= station.size / 2;
+    if (insideStation && player.health < 100 && Date.now() - player.lastHeal >= station.cooldown) {
+      player.health = Math.min(100, player.health + station.amount);
+      player.lastHeal = Date.now();
+    }
     player.vel.x = 0;
     player.vel.y = 0;
   }

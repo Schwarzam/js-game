@@ -7,6 +7,8 @@ button, input { font: inherit; } button { cursor: pointer; } button:disabled { c
 .header-tag, .eyebrow, .code-label, label { color: #9ab5ab; font-size: 11px; font-weight: 800; letter-spacing: .2em; }
 .page { min-height: calc(100vh - 88px); display: grid; place-items: center; padding: 28px 20px 64px; }
 .menu-card { width: min(100%, 480px); padding: clamp(28px, 6vw, 48px); border: 1px solid #3a4d4b; border-radius: 24px; background: #192527ee; box-shadow: 0 28px 80px #0007; }
+.lobby-card { width: min(100%, 850px); }
+.lobby-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, .85fr); gap: 28px; }
 h1 { font-size: clamp(32px, 6vw, 46px); letter-spacing: -.05em; line-height: 1.08; margin: 12px 0 14px; } h2 { font-size: 17px; margin: 0; }
 .subtitle { color: #b4c4bd; line-height: 1.55; margin: 0 0 30px; } form { display: grid; gap: 11px; }
 input { width: 100%; min-height: 52px; padding: 0 16px; color: #fff; background: #101b1d; border: 1px solid #47605a; border-radius: 10px; outline: none; }
@@ -19,15 +21,39 @@ input:focus { border-color: #91ebbd; box-shadow: 0 0 0 3px #91ebbd2b; } #gameCod
 .status-error { color: #ffc0b8; background: #572c2b; padding: 12px; border-radius: 8px; font-size: 14px; }
 .room-code-panel { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: #101b1d; border: 1px solid #47605a; border-radius: 12px; padding: 15px; }
 .room-code-panel strong { display: block; font-size: 26px; letter-spacing: .18em; margin-top: 4px; } .small-button { color: #d5ffe1; border: 1px solid #668877; border-radius: 8px; background: #294139; padding: 9px 11px; white-space: nowrap; }
+.room-browser { margin-top: 25px; } .room-browser .lobby-heading { margin: 0 0 12px; }
+.refresh-button { background: transparent; color: #a7e8bb; border: 0; text-decoration: underline; font-size: 12px; }
+.available-rooms { display: grid; gap: 8px; max-height: 190px; overflow-y: auto; }
+.available-room { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; padding: 12px; border: 1px solid #547765; border-radius: 9px; color: #e8fff0; background: #203431; text-align: left; }
+.available-room:hover { background: #2e5042; border-color: #a4efb9; } .available-room span { color: #a8c1b4; font-size: 12px; } .empty-rooms { color: #9db3a8; font-size: 13px; margin: 0; padding: 14px; background: #152426; border-radius: 9px; }
 .lobby-heading { display: flex; justify-content: space-between; align-items: center; margin: 28px 0 12px; } .lobby-heading span { color: #9ab5ab; font-size: 13px; }
 .player-list { display: grid; gap: 8px; min-height: 64px; } .player-list p { background: #263635; border-radius: 8px; margin: 0; padding: 12px 14px; overflow-wrap: anywhere; }
 .weapon-picker { margin-top: 25px; } .weapon-picker h2 { margin-bottom: 12px; }
-.weapon-options { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
-.weapon-option { min-height: 82px; text-align: left; color: #d8e8df; background: #152426; border: 1px solid #49635b; border-radius: 10px; padding: 11px; }
-.weapon-option strong, .weapon-option span { display: block; } .weapon-option strong { font-size: 13px; margin-bottom: 5px; } .weapon-option span { color: #9db3a8; font-size: 11px; line-height: 1.35; }
-.weapon-option.selected { border-color: #a4efb9; background: #29463b; box-shadow: inset 0 0 0 1px #a4efb9; }
+.picker-hint { color: #a8c1b4; font-size: 12px; margin: 0 0 12px; }
+.loadout-slots { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-bottom: 12px; }
+.loadout-slot { min-height: 40px; padding: 7px; color: #c6e0d0; background: #152426; border: 1px solid #5e7c6c; border-radius: 8px; font-size: 12px; font-weight: 700; }
+.loadout-slot.active { color: #10241d; background: #a4efb9; border-color: #a4efb9; }
+.weapon-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.weapon-choice { position: relative; min-height: 102px; padding: 9px; color: #e4f4e9; background: #172728; border: 1px solid #49635b; border-radius: 10px; text-align: left; }
+.weapon-choice:hover, .weapon-choice:focus-visible { border-color: #a4efb9; background: #29443b; }
+.weapon-choice.in-slot { border-color: #91cda5; background: #243d34; }
+.weapon-choice.target-slot { box-shadow: inset 0 0 0 2px #a4efb9; }
+.weapon-icon { display: block; height: 38px; margin-bottom: 5px; } .weapon-icon svg { width: 100%; max-width: 100px; height: 38px; }
+.weapon-choice strong, .weapon-choice small { display: block; } .weapon-choice strong { font-size: 12px; } .weapon-choice small { color: #a8c1b4; font-size: 10px; margin-top: 2px; }
+.weapon-badge { position: absolute; top: 7px; right: 7px; color: #a4efb9; font-size: 9px; font-weight: 800; letter-spacing: .08em; }
+.stats-panel { padding: 20px; border: 1px solid #49635b; border-radius: 14px; background: #142123; }
+.weapon-stats { padding: 13px 0; border-bottom: 1px solid #365149; } .weapon-stats h3 { margin: 0 0 3px; font-size: 17px; } .weapon-stats p { color: #a8c1b4; font-size: 12px; margin: 0 0 10px; }
+.stat-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px; } .stat-grid span { color: #9db6a9; font-size: 11px; } .stat-grid strong { display: block; color: #effff3; font-size: 15px; }
+.stat-chart { display: grid; gap: 9px; } .stat-heading { display: flex; justify-content: space-between; gap: 8px; color: #a8c1b4; font-size: 11px; } .stat-heading strong { color: #e9fff0; }
+.stat-track { height: 8px; border-radius: 4px; background: #294039; overflow: hidden; } .stat-fill { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, #5da987, #b6f4b8); }
+.weapon-stats:nth-child(2) .stat-fill { background: linear-gradient(90deg, #9b8a63, #e6cb88); }
+.heal-note { color: #a7e8bb; font-size: 12px; line-height: 1.5; margin: 17px 0 0; }
 .text-button { display: block; margin: 18px auto 0; background: none; border: 0; color: #a7c7b9; text-decoration: underline; }
-#gameScreen { width: min(100%, 1400px); position: relative; } .game-hud { display: flex; justify-content: space-between; gap: 20px; padding: 8px 0; color: #ddf5e7; } .health-list { display: flex; flex-wrap: wrap; gap: 12px; } .health-list p { margin: 0; }
+#gameScreen { width: min(100%, 1100px); position: relative; } .game-hud { display: flex; justify-content: space-between; gap: 20px; padding: 8px 0; color: #ddf5e7; } .health-list { display: flex; flex-wrap: wrap; gap: 12px; } .health-list p { margin: 0; }
+.game-tools { display: flex; gap: 20px; align-items: center; font-size: 13px; } #weaponHud { color: #a4efb9; font-weight: 700; }
+.slot-button { color: #c9e7d3; background: #203431; border: 1px solid #547765; border-radius: 7px; padding: 7px 10px; margin-right: 5px; font-size: 12px; }
+.slot-button.active { color: #10241d; background: #a4efb9; border-color: #a4efb9; }
 #GAME { display: flex; justify-content: center; overflow: auto; } #GAME canvas { max-width: 100%; height: auto; }
 .result-overlay { position: absolute; inset: 0; display: grid; place-items: center; background: #091210bb; } .result-card { width: min(90%, 360px); background: #192527; border: 1px solid #83cba1; border-radius: 18px; padding: 30px; text-align: center; } .result-card h2 { font-size: 28px; margin: 14px 0 22px; }
 @media (max-width: 550px) { .header-tag { display: none; } .menu-card { padding: 26px; } }
+@media (max-width: 760px) { .lobby-layout { grid-template-columns: 1fr; } .game-hud { flex-direction: column; gap: 4px; } }

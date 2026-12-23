@@ -17,3 +17,11 @@ npm start
 ```
 
 Have fun!
+
+### Playing
+
+- Enter a name once; the browser remembers it. Use **Change name** on the menu to edit it.
+- Create a room, pick one from **Available rooms**, or join with a room code.
+- Choose two different weapons in the waiting room. Compare their power, fire rate, range, and projectile speed in the stats panel.
+- Move with **W A S D**, aim and fire with the mouse, and switch weapons with **1** and **2**.
+- Stand on the green healing station to recover 30 health. Each player can heal once every eight seconds, up to 100 health.

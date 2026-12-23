@@ -6,8 +6,7 @@ app.use(express.static("frontend/public"));
 
 const { makeid } = require('./server/utils')
 // const { startGameInterval } = require('./server/gameSocket')
-const { gameState, gameLoop, initGame, addPlayer } = require('./server/gameState')
-const { weapons } = require('./server/weapons')
+const { gameLoop, initGame, addPlayer, setPlayerLoadout, switchPlayerGun } = require('./server/gameState')
 const arenaMap = require('./frontend/public/map')
 
 const state = {};
@@ -18,6 +17,15 @@ function roomPlayers(roomName) {
 	const room = io.sockets.adapter.rooms.get(roomName);
 	return room ? [...room].map(id => ({ [id]: io.sockets.sockets.get(id)?.name || 'Player' })) : [];
 }
+
+function availableRooms() {
+	return Object.keys(state).filter(code => {
+		const room = io.sockets.adapter.rooms.get(code);
+		return room && room.size > 0 && room.size < 10 && !state[code].onGoing;
+	}).map(code => ({ code, players: io.sockets.adapter.rooms.get(code).size, capacity: 10 }));
+}
+
+function publishRooms() { io.emit('availableRooms', availableRooms()); }
 
 function leaveGame(client) {
 	const roomName = clientRooms[client.id];
@@ -37,9 +45,12 @@ function leaveGame(client) {
 		io.to(roomName).emit('roomPlayers', roomPlayers(roomName));
 		if (game.onGoing && !game.gameOver) checkWin(roomName);
 	}
+	publishRooms();
 }
 
 io.on('connection', client => {
+	client.emit('availableRooms', availableRooms());
+	client.on('listRooms', () => client.emit('availableRooms', availableRooms()));
 	
 	client.on('clientName', function(name) {
 		client.name = name;
@@ -50,16 +61,18 @@ io.on('connection', client => {
 	client.on('newGame', function() {
 		leaveGame(client);
 		let roomName = makeid(5);
+		while (state[roomName]) roomName = makeid(5);
 		clientRooms[client.id] = roomName;
 		client.emit('gameCode', roomName);
 
 		state[roomName] = initGame(client.id);
 		client.join(roomName)
 
-		chooseGun(client, 'scout')
+		setLoadout(client, ['scout', 'desert_eagle'])
 		state[roomName].gameMode = 'PVP'
 
 		io.to(roomName).emit('roomPlayers', roomPlayers(roomName));
+		publishRooms();
 	})
 
 	//JOIN GAME
@@ -88,9 +101,10 @@ io.on('connection', client => {
 		client.number = numClients + 1;
 		state[gameCode] = addPlayer(state[gameCode], client.id)
 
-		chooseGun(client, 'scout')
+		setLoadout(client, ['scout', 'desert_eagle'])
 
 		io.to(gameCode).emit('roomPlayers', roomPlayers(gameCode));
+		publishRooms();
 	})
 
 	client.on('leaveGame', () => leaveGame(client));
@@ -113,9 +127,15 @@ io.on('connection', client => {
 	client.on('fireBullet', function(bullet){
 		firingBullet(bullet, client)
 	})
-	client.on('chooseGun', gun => {
+	client.on('setLoadout', loadout => {
 		const roomName = clientRooms[client.id];
-		if (roomName && state[roomName] && !state[roomName].onGoing && weapons()[gun]) chooseGun(client, gun);
+		if (roomName && state[roomName] && !state[roomName].onGoing) setLoadout(client, loadout);
+	});
+	client.on('switchGun', slot => {
+		const roomName = clientRooms[client.id];
+		const game = state[roomName];
+		if (!game || !game.onGoing || game.gameOver || !(client.id in game.alive)) return;
+		switchPlayerGun(game.players[client.id], slot);
 	});
 
 	client.on('gameStatus', function(code){
@@ -127,6 +147,7 @@ io.on('connection', client => {
 		}
 		state[code].alive = Object.fromEntries(Object.keys(state[code].players).map(id => [id, 0]));
 		state[code].onGoing = true;
+		publishRooms();
 		io.sockets.in(code)
 			.emit('startGame', 'start');
 		startGameInterval(code);
@@ -235,15 +256,11 @@ function emitNewBullets(roomName) {
 	}
 }
 
-function chooseGun(client, gun){
-	try{
-		const roomName = clientRooms[client.id];
-		if (!weapons()[gun]) return;
-		state[roomName].players[client.id].gunState = weapons()[gun]
-	}catch(e){
-
-	}
-	
+function setLoadout(client, loadout) {
+	const roomName = clientRooms[client.id];
+	const player = state[roomName]?.players[client.id];
+	if (!player) return;
+	setPlayerLoadout(player, loadout);
 }
 
 function firingBullet(bullet, client){
@@ -251,35 +268,25 @@ function firingBullet(bullet, client){
 		const roomName = clientRooms[client.id];
 		if (!roomName || !state[roomName] || !state[roomName].onGoing || state[roomName].gameOver || !(client.id in state[roomName].alive)) return;
 		if (!bullet || !Number.isFinite(bullet.mouseX) || !Number.isFinite(bullet.mouseY)) return;
-		var damage = state[roomName].players[client.id].gunState.damage;
-
-		if (+new Date() - state[roomName].players[client.id].lastFire < state[roomName].players[client.id].gunState.fire_rate * 1000){
-
-		}else{
-		
-			var x = state[roomName].players[client.id].pos.x
-			var y = state[roomName].players[client.id].pos.y
-			
-			const a = Math.atan2(bullet.mouseY - y, bullet.mouseX - x);
-			const id = state[roomName].bullets.numBullets
-
+		const player = state[roomName].players[client.id];
+		const gun = player.gunState;
+		if (Date.now() - player.lastFire < gun.fire_rate * 1000) return;
+		const aim = Math.atan2(bullet.mouseY - player.pos.y, bullet.mouseX - player.pos.x);
+		for (let pellet = 0; pellet < gun.pellets; pellet++) {
+			const angle = aim + (pellet - (gun.pellets - 1) / 2) * gun.spread;
+			const id = state[roomName].bullets.numBullets++;
 			const newBullet = {
-							id: id,
-							owner: client.id,
-							angle: a * 180/Math.PI, 
-							posX: x + Math.cos(a) * 35,
-							posY: y + Math.sin(a) * 35,
-							speedX: Math.cos(a) * state[roomName].players[client.id].gunState.bullet_speed,
-							speedY: Math.sin(a) * state[roomName].players[client.id].gunState.bullet_speed,
-							damage: damage
-						}
-
-			state[roomName].bullets.newBullets[state[roomName].bullets.numBullets] = newBullet
-			state[roomName].bullets.bullets[state[roomName].bullets.numBullets] = newBullet
-			state[roomName].bullets.numBullets = state[roomName].bullets.numBullets + 1	
-
-			state[roomName].players[client.id].lastFire = +new Date();
+				id, owner: client.id, gunName: gun.gunName, angle: angle * 180 / Math.PI,
+				posX: player.pos.x + Math.cos(angle) * 35,
+				posY: player.pos.y + Math.sin(angle) * 35,
+				speedX: Math.cos(angle) * gun.bullet_speed,
+				speedY: Math.sin(angle) * gun.bullet_speed,
+				damage: gun.damage, range: gun.range, traveled: 0
+			};
+			state[roomName].bullets.newBullets[id] = newBullet;
+			state[roomName].bullets.bullets[id] = newBullet;
 		}
+		player.lastFire = Date.now();
 
 	}catch(e){console.error(e)}
 }
@@ -291,10 +298,12 @@ function updateBullets(roomName){
 	for (const [id, bullet] of Object.entries(bullets)) {
 		if (bullet.dead) { delete bullets[id]; continue; }
 		// Small steps prevent fast bullets from passing through thin targets.
+		const stepDistance = Math.hypot(bullet.speedX, bullet.speedY) / 5;
 		for (let step = 0; step < 5 && !bullet.dead; step++) {
 			bullet.posX += bullet.speedX / 5;
 			bullet.posY += bullet.speedY / 5;
-			if (bullet.posX < 0 || bullet.posX > arenaMap.width || bullet.posY < 0 || bullet.posY > arenaMap.height ||
+			bullet.traveled += stepDistance;
+			if (bullet.traveled >= bullet.range || bullet.posX < 0 || bullet.posX > arenaMap.width || bullet.posY < 0 || bullet.posY > arenaMap.height ||
 				arenaMap.obstacles.some(box => bullet.posX >= box.x && bullet.posX <= box.x + box.width && bullet.posY >= box.y && bullet.posY <= box.y + box.height)) {
 				bullet.dead = true;
 				break;

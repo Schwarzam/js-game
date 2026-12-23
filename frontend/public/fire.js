@@ -32,11 +32,12 @@ function handleNewBullets(newBullets){
 function createBullet(newBullet) {
 	let bullet = new PIXI.Sprite(PIXI.Texture.from('/imgs/progetil.png'));
 	
-	bullet.width = sizingObjects(12)
-	bullet.height = sizingObjects(12)
+	bullet.scale.set(geralConstant * 12 / 32);
 
 	bullet.anchor.set(0.5);
 	bullet.angle = newBullet.angle;
+	if (newBullet.gunName === 'plasma') bullet.tint = 0x7affec;
+	if (newBullet.gunName === 'sniper') bullet.tint = 0xffd884;
 	bullet.x = sizingObjects(newBullet.posX);
 	bullet.y = sizingObjects(newBullet.posY);
 

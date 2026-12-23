@@ -2,6 +2,7 @@
 const arenaMap = {
   width: 1350,
   height: 814,
+  healPoint: { x: 675, y: 555, size: 72, amount: 30, cooldown: 8000 },
   obstacles: [
     { x: 285, y: 195, width: 115, height: 125 },
     { x: 950, y: 195, width: 115, height: 125 },

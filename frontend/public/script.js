@@ -5,8 +5,10 @@ function handleGameState(data){
     for (const [id, update] of Object.entries(data)) {
       if (!player[id]) continue;
       if (lastHealth[id] !== undefined && update.health < lastHealth[id]) showHit(id);
+      if (lastHealth[id] !== undefined && update.health > lastHealth[id]) showHeal(id);
       lastHealth[id] = update.health;
       if (update.gunState && update.gunState.gunName && player[id].gun.gunType !== update.gunState.gunName) setGunType(id, update.gunState.gunName);
+      if (id === myID) updateWeaponHud(update);
       walk(update, id);
       displayHealth(update, id);
       if (update.dead) {
@@ -44,7 +46,8 @@ function init() {
 	showScreen(gameScreen);
 	playerDead = false;
 
-	geralWidth = Math.min(1350, Math.max(320, window.innerWidth - 32));
+	const maxByHeight = Math.max(180, window.innerHeight - 225) * arenaMap.width / arenaMap.height;
+	geralWidth = Math.min(1050, Math.max(180, window.innerWidth - 32), maxByHeight);
 	geralConstant = geralWidth / arenaMap.width;
 
 	socket.emit('geralConstant', geralConstant)
@@ -114,7 +117,19 @@ function createMap() {
       ground.beginFill(0xd7b86b, 0.85).drawRect((x + offset) * s, (y + height - 15) * s, 12 * s, 5 * s).endFill();
     }
   }
+  const station = arenaMap.healPoint;
+  const hx = (station.x - station.size / 2) * s;
+  const hy = (station.y - station.size / 2) * s;
+  ground.lineStyle(4 * s, 0x9ef0b8).beginFill(0x245b43, 0.9)
+    .drawRect(hx, hy, station.size * s, station.size * s).endFill();
+  ground.lineStyle(0).beginFill(0xb7ffd0)
+    .drawRect((station.x - 7) * s, (station.y - 23) * s, 14 * s, 46 * s)
+    .drawRect((station.x - 23) * s, (station.y - 7) * s, 46 * s, 14 * s).endFill();
   app.stage.addChild(ground);
+  const healLabel = new PIXI.Text('HEAL +30', { fontFamily: 'Arial', fontSize: sizingObjects(13), fontWeight: 'bold', fill: 0xb7ffd0 });
+  healLabel.anchor.set(0.5);
+  healLabel.position.set(station.x * s, (station.y + station.size / 2 + 18) * s);
+  app.stage.addChild(healLabel);
 }
 
 function showHit(id) {
@@ -123,6 +138,24 @@ function showHit(id) {
   target.tint = 0xff6868;
   hitFlash[id] = 0.18;
   spawnImpact(target.x, target.y, 0xff6b6b, 7);
+}
+
+function showHeal(id) {
+  const target = player[id];
+  if (!target) return;
+  target.tint = 0x87ffab;
+  hitFlash[id] = 0.28;
+  spawnImpact(target.x, target.y, 0x87ffab, 9);
+}
+
+function updateWeaponHud(update) {
+  if (!update.loadout) return;
+  update.loadout.forEach((id, slot) => {
+    const button = document.getElementById(`weaponSlot${slot}`);
+    const label = `${slot + 1} ${weaponCatalog[id].label}`;
+    if (button.textContent !== label) button.textContent = label;
+    button.classList.toggle('active', slot === update.activeSlot);
+  });
 }
 
 function spawnImpact(x, y, color, count) {
@@ -193,6 +226,37 @@ function setGunType(n, type) {
     shape.beginFill(0x283535).drawRect(0, 4, 10, 17).endFill();
     shape.beginFill(0x6e8179).drawRect(2, 7, 6, 11).endFill();
     shape.beginFill(0xe9c27c).drawRect(30, -7, 5, 3).endFill();
+  } else if (type === 'smg') {
+    shape.beginFill(0x102222).drawRect(-12, -5, 45, 10).endFill();
+    shape.beginFill(0x5c9b87).drawRect(-5, -8, 27, 7).endFill();
+    shape.beginFill(0x9bc5ad).drawRect(22, -5, 14, 4).endFill();
+    shape.beginFill(0x29443d).drawRect(2, 4, 9, 15).endFill();
+    shape.beginFill(0x182e2c).drawRect(-13, 2, 11, 6).endFill();
+  } else if (type === 'shotgun') {
+    shape.beginFill(0x251f1c).drawRect(-20, -4, 62, 8).endFill();
+    shape.beginFill(0xb68b59).drawRect(-18, 1, 18, 8).endFill();
+    shape.beginFill(0x7e6650).drawRect(0, -7, 19, 7).endFill();
+    shape.beginFill(0xa5adb0).drawRect(17, -5, 27, 5).endFill();
+    shape.beginFill(0x453a2c).drawRect(2, 4, 8, 15).endFill();
+  } else if (type === 'sniper') {
+    shape.beginFill(0x151c21).drawRect(-22, -3, 73, 7).endFill();
+    shape.beginFill(0x8faaa3).drawRect(15, -5, 39, 4).endFill();
+    shape.beginFill(0x4c685d).drawRect(-15, 2, 18, 8).endFill();
+    shape.beginFill(0x243637).drawRect(1, 4, 8, 16).endFill();
+    shape.beginFill(0xa9c7b7).drawRect(0, -13, 23, 5).endFill();
+    shape.beginFill(0x354b47).drawRect(8, -8, 4, 5).endFill();
+  } else if (type === 'lmg') {
+    shape.beginFill(0x182124).drawRect(-19, -6, 67, 11).endFill();
+    shape.beginFill(0x729187).drawRect(-8, -9, 31, 7).endFill();
+    shape.beginFill(0x9eb9a7).drawRect(22, -6, 29, 5).endFill();
+    shape.beginFill(0x3d5249).drawRect(-17, 2, 17, 9).endFill();
+    shape.beginFill(0x394d45).drawRect(8, 5, 14, 17).endFill();
+  } else if (type === 'plasma') {
+    shape.beginFill(0x10252a).drawRect(-14, -7, 54, 12).endFill();
+    shape.beginFill(0x39b6b6).drawRect(-4, -10, 30, 7).endFill();
+    shape.beginFill(0x9affef).drawRect(24, -6, 18, 6).endFill();
+    shape.beginFill(0x286268).drawRect(-11, 3, 15, 7).endFill();
+    shape.beginFill(0x1d4c51).drawRect(2, 5, 9, 16).endFill();
   } else {
     shape.beginFill(0x101a1d).drawRect(-17, -2, 56, 8).endFill();
     shape.beginFill(0x6f8e7c).drawRect(-7, -8, 28, 7).endFill();
@@ -207,6 +271,9 @@ function setGunType(n, type) {
 
 function keysDown(e) {
     keys[e.keyCode] = true;
+    if (!e.repeat && !gameScreen.hidden && !playerDead && (e.code === 'Digit1' || e.code === 'Digit2')) {
+      socket.emit('switchGun', e.code === 'Digit1' ? 0 : 1);
+    }
 }
 
 function keysUp(e) {
@@ -260,10 +327,10 @@ function walk(obj, n){
 	if (!obj.dead && direction !== sprite.direction) { sprite.textures = playerSheet[direction]; sprite.direction = direction; }
 	sprite.position.set(nextX, nextY);
 	const aim = Math.atan2(obj.mousePos.y - obj.pos.y, obj.mousePos.x - obj.pos.x);
-	const reach = sizingObjects(16 - sprite.gun.recoil);
-	sprite.gun.position.set(nextX + Math.cos(aim) * reach, nextY + sizingObjects(8) + Math.sin(aim) * reach);
+	const reach = sizingObjects(7 - sprite.gun.recoil);
+	sprite.gun.position.set(nextX + Math.cos(aim) * reach, nextY + sizingObjects(5) + Math.sin(aim) * reach);
 	sprite.gun.rotation = aim;
-	sprite.gun.scale.set(geralConstant, Math.abs(aim) > Math.PI / 2 ? -geralConstant : geralConstant);
+	sprite.gun.scale.set(geralConstant * 0.85, Math.abs(aim) > Math.PI / 2 ? -geralConstant * 0.85 : geralConstant * 0.85);
 	sprite.nameTop.position.set(nextX - 20, nextY - sizingObjects(40));
 }
 
