@@ -36,6 +36,7 @@ document.getElementById('nameForm').addEventListener('submit', event => {
 document.getElementById('newGameButton').addEventListener('click', () => {
   showError(menuError, '');
   socket.emit('newGame');
+  socket.emit('chooseGun', document.querySelector('.weapon-option.selected').dataset.gun);
   showScreen(lobby);
 });
 document.getElementById('joinForm').addEventListener('submit', event => {
@@ -44,6 +45,7 @@ document.getElementById('joinForm').addEventListener('submit', event => {
   if (code.length !== 5) return showError(menuError, 'Enter a 5-character room code.');
   showError(menuError, '');
   socket.emit('joinGame', code);
+  socket.emit('chooseGun', document.querySelector('.weapon-option.selected').dataset.gun);
   gameCode = code;
   gameCodeDisplay.textContent = code;
   showScreen(lobby);
@@ -51,6 +53,14 @@ document.getElementById('joinForm').addEventListener('submit', event => {
 document.getElementById('startGame').addEventListener('click', () => socket.emit('gameStatus', gameCode));
 document.getElementById('leaveGameButton').addEventListener('click', backToMenu);
 document.getElementById('backToMenuButton').addEventListener('click', backToMenu);
+document.querySelectorAll('.weapon-option').forEach(button => button.addEventListener('click', () => {
+  document.querySelectorAll('.weapon-option').forEach(option => {
+    const selected = option === button;
+    option.classList.toggle('selected', selected);
+    option.setAttribute('aria-pressed', String(selected));
+  });
+  socket.emit('chooseGun', button.dataset.gun);
+}));
 document.getElementById('copyCodeButton').addEventListener('click', async event => {
   try {
     await navigator.clipboard.writeText(gameCode);
@@ -63,6 +73,8 @@ document.getElementById('copyCodeButton').addEventListener('click', async event 
 
 function backToMenu() {
   socket.emit('leaveGame');
+  window.removeEventListener('keydown', keysDown);
+  window.removeEventListener('keyup', keysUp);
   if (mousePositionInterval) clearInterval(mousePositionInterval);
   mousePositionInterval = null;
   if (app) { app.destroy(true, { children: true, texture: false, baseTexture: false }); app = null; }
@@ -75,6 +87,9 @@ function backToMenu() {
   player = {};
   bullets = {};
   keys = {};
+  lastHealth = {};
+  hitEffects = [];
+  hitFlash = {};
   gameCodeInput.value = '';
   showScreen(initialScreen);
 }

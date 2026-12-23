@@ -1,20 +1,19 @@
 const socket = io('/')
 
 function handleGameState(data){
-    if (data){
-    	var instructions = data
-    	
-    	for (i in Object.keys(instructions)){
-    		walk(instructions[Object.keys(instructions)[i]], Object.keys(instructions)[i])
-    		displayHealth(instructions[Object.keys(instructions)[i]], Object.keys(instructions)[i])
-
-    		if (instructions[Object.keys(instructions)[i]].dead){
-				if (`${Object.keys(instructions)[i]}` === `${myID}`){
-					playerDead = true
-				}
-    			player[`${Object.keys(instructions)[i]}`].textures = playerSheet['dead']
-    		}
-    	}	
+    if (!app || !data) return;
+    for (const [id, update] of Object.entries(data)) {
+      if (!player[id]) continue;
+      if (lastHealth[id] !== undefined && update.health < lastHealth[id]) showHit(id);
+      lastHealth[id] = update.health;
+      if (update.gunState && update.gunState.gunName && player[id].gun.gunType !== update.gunState.gunName) setGunType(id, update.gunState.gunName);
+      walk(update, id);
+      displayHealth(update, id);
+      if (update.dead) {
+        if (id === myID) playerDead = true;
+        if (player[id].direction !== 'dead') { player[id].textures = playerSheet.dead; player[id].direction = 'dead'; }
+        player[id].gun.visible = false;
+      }
     }
 }
 
@@ -26,6 +25,10 @@ let geralConstant;
 let geralWidth;
 
 let mousePos = {}
+let lastHealth = {};
+let hitEffects = [];
+let hitFlash = {};
+let lastMovementSent = 0;
 
 function sizingObjects(num){
 	return num * geralConstant;
@@ -41,15 +44,15 @@ function init() {
 	showScreen(gameScreen);
 	playerDead = false;
 
-	geralWidth = window.innerWidth < 1500 ? window.innerWidth - window.innerWidth*0.1 : 1350
-	geralConstant = geralWidth/1350
+	geralWidth = Math.min(1350, Math.max(320, window.innerWidth - 32));
+	geralConstant = geralWidth / arenaMap.width;
 
 	socket.emit('geralConstant', geralConstant)
 
     app = new PIXI.Application({
         width: geralWidth,
-        height: (geralWidth) / 1.66,
-        backgroundColor: 0xAAAAAA,
+        height: arenaMap.height * geralConstant,
+        backgroundColor: 0x17282a,
     })
 
     document.getElementById('GAME').appendChild(app.view);
@@ -62,50 +65,92 @@ function init() {
 
 function doneLoading(e) {
 	createPlayerSheet();
+	createMap();
 	
 	//Create player for each in lobby
-	for (i in players) {
-		createPlayer(Object.keys(players[i])[0], players[i]);
-		createScoreBoard(players[i]);
-		createGun(Object.keys(players[i])[0]);
+	for (const entry of players) {
+		createPlayer(Object.keys(entry)[0], entry);
+		createScoreBoard(entry);
+		createGun(Object.keys(entry)[0]);
 	}
 	
 	app.ticker.add(gameLoop);
 }
 
+function createMap() {
+  const ground = new PIXI.Graphics();
+  const s = geralConstant;
+  ground.beginFill(0x172527).drawRect(0, 0, arenaMap.width * s, arenaMap.height * s).endFill();
+  // Floor panels and the open lanes make cover positions easy to read.
+  for (let x = 30; x < arenaMap.width; x += 80) {
+    for (let y = 26; y < arenaMap.height; y += 80) {
+      ground.beginFill((Math.floor(x / 80) + Math.floor(y / 80)) % 2 ? 0x1d3032 : 0x203638)
+        .drawRect(x * s, y * s, 76 * s, 76 * s).endFill();
+    }
+  }
+  ground.beginFill(0x203b3b, 0.72).drawRect(500 * s, 0, 350 * s, arenaMap.height * s).endFill();
+  ground.beginFill(0x244140, 0.6).drawRect(0, 350 * s, arenaMap.width * s, 114 * s).endFill();
+  ground.lineStyle(2 * s, 0x638f80, 0.55)
+    .moveTo(515 * s, 0).lineTo(515 * s, arenaMap.height * s)
+    .moveTo(835 * s, 0).lineTo(835 * s, arenaMap.height * s)
+    .moveTo(0, 365 * s).lineTo(arenaMap.width * s, 365 * s)
+    .moveTo(0, 449 * s).lineTo(arenaMap.width * s, 449 * s);
+  ground.lineStyle(5 * s, 0x94c0a7, 0.8).drawRect(8 * s, 8 * s, (arenaMap.width - 16) * s, (arenaMap.height - 16) * s);
+  for (const spawn of arenaMap.spawns) {
+    const x = spawn.x * s, y = spawn.y * s;
+    ground.lineStyle(3 * s, 0x87d3ac, 0.7)
+      .moveTo(x - 22 * s, y - 12 * s).lineTo(x - 22 * s, y - 22 * s).lineTo(x - 12 * s, y - 22 * s)
+      .moveTo(x + 12 * s, y - 22 * s).lineTo(x + 22 * s, y - 22 * s).lineTo(x + 22 * s, y - 12 * s)
+      .moveTo(x - 22 * s, y + 12 * s).lineTo(x - 22 * s, y + 22 * s).lineTo(x - 12 * s, y + 22 * s)
+      .moveTo(x + 12 * s, y + 22 * s).lineTo(x + 22 * s, y + 22 * s).lineTo(x + 22 * s, y + 12 * s);
+  }
+  for (const box of arenaMap.obstacles) {
+    const { x, y, width, height } = box;
+    ground.lineStyle(0).beginFill(0x0a1618, 0.8).drawRect((x + 10) * s, (y + 10) * s, width * s, height * s).endFill();
+    ground.beginFill(0x44665f).drawRect(x * s, y * s, width * s, height * s).endFill();
+    ground.beginFill(0x34534d).drawRect((x + 9) * s, (y + 9) * s, (width - 18) * s, (height - 18) * s).endFill();
+    ground.lineStyle(3 * s, 0x91b99c, 0.8).drawRect((x + 9) * s, (y + 9) * s, (width - 18) * s, (height - 18) * s);
+    for (let offset = 14; offset < width - 14; offset += 23) {
+      ground.beginFill(0xd7b86b, 0.85).drawRect((x + offset) * s, (y + height - 15) * s, 12 * s, 5 * s).endFill();
+    }
+  }
+  app.stage.addChild(ground);
+}
+
+function showHit(id) {
+  const target = player[id];
+  if (!target) return;
+  target.tint = 0xff6868;
+  hitFlash[id] = 0.18;
+  spawnImpact(target.x, target.y, 0xff6b6b, 7);
+}
+
+function spawnImpact(x, y, color, count) {
+  if (!app) return;
+  for (let i = 0; i < count; i++) {
+    const spark = new PIXI.Graphics();
+    spark.beginFill(i % 2 ? 0xffca7d : color).drawCircle(0, 0, sizingObjects(2 + Math.random() * 3)).endFill();
+    spark.position.set(x, y);
+    app.stage.addChild(spark);
+    const angle = Math.random() * Math.PI * 2;
+    hitEffects.push({ spark, vx: Math.cos(angle) * sizingObjects(140), vy: Math.sin(angle) * sizingObjects(140), life: 0.35 });
+  }
+}
+
 function createPlayerSheet(){
-	let south = new PIXI.BaseTexture.from("/imgs/p_default_frente.png")
-	let north = new PIXI.BaseTexture.from("/imgs/p_default_costa.png")
-	let east = new PIXI.BaseTexture.from("/imgs/p_default_direita.png")
-	let west = new PIXI.BaseTexture.from("/imgs/p_default_esquerda.png")
-	let dead = new PIXI.BaseTexture.from("/imgs/dead.png")
-
-	let w = 64;
-	let h = 64;
-
-	playerSheet['standSouth'] = [
-		new PIXI.Texture(south, new PIXI.Rectangle(0 * w, 0, w, h))
-	]
-	playerSheet['standWest'] = [
-		new PIXI.Texture(west, new PIXI.Rectangle(0 * w, 0, w, h))
-	]
-	playerSheet['standEast'] = [
-		new PIXI.Texture(east, new PIXI.Rectangle(0 * w, 0, w, h))
-	]
-	playerSheet['standNorth'] = [
-		new PIXI.Texture(north, new PIXI.Rectangle(0 * w, 0, w, h))
-	]
-	playerSheet['dead'] = [
-		new PIXI.Texture(dead, new PIXI.Rectangle(0 * w, 0, w, h))
-	]
+	playerSheet.standSouth = [PIXI.Texture.from('/imgs/p_default_frente.png')];
+	playerSheet.standWest = [PIXI.Texture.from('/imgs/p_default_esquerda.png')];
+	playerSheet.standEast = [PIXI.Texture.from('/imgs/p_default_direita.png')];
+	playerSheet.standNorth = [PIXI.Texture.from('/imgs/p_default_costa.png')];
+	playerSheet.dead = [PIXI.Texture.from('/imgs/dead.png')];
 }
 
 function createPlayer(n, data) {
 	player[`${n}`] = new PIXI.AnimatedSprite(playerSheet.standSouth);
 	player[`${n}`].anchor.set(0.5);
 	player[`${n}`].animationSpeed = .5
-	player[`${n}`].width = sizingObjects(64)
-	player[`${n}`].height = sizingObjects(64)
+	// Source frames are 64px. A fixed scale stays correct while textures load or change.
+	player[`${n}`].scale.set(geralConstant);
 
 	player[`${n}`].loop = false;
 
@@ -126,23 +171,38 @@ function createPlayer(n, data) {
 	app.stage.addChild(player[`${n}`].nameTop);
 }
 
-function createGun(n, url = undefined) {
-	if (!url){
-		url = "/imgs/weapons/scout.png"
-	}
+function createGun(n) {
+  const gun = new PIXI.Container();
+  gun.scale.set(geralConstant);
+  gun.position.set(player[n].x, player[n].y);
+  gun.recoil = 0;
+  player[n].gun = gun;
+  setGunType(n, 'scout');
+  app.stage.addChild(gun);
+}
 
-	let gun = new PIXI.BaseTexture.from(url)
-
-	player[`${n}`].gun = new PIXI.AnimatedSprite([new PIXI.Texture(gun, new PIXI.Rectangle(0, 0, 64, 64))]);
-	player[`${n}`].gun.width = sizingObjects(64)
-	player[`${n}`].gun.height = sizingObjects(64)
-	player[`${n}`].gun.x = player[`${n}`].x 
-	player[`${n}`].gun.y = player[`${n}`].y + 10
-
-	player[`${n}`].gun.anchor.set(0.5)
-	player[`${n}`].gun.scale.x = -1;
-
-	app.stage.addChild(player[`${n}`].gun);
+function setGunType(n, type) {
+  const gun = player[n].gun;
+  for (const child of gun.removeChildren()) child.destroy();
+  const shape = new PIXI.Graphics();
+  if (type === 'desert_eagle') {
+    // Grip at the origin; barrel extends along +X.
+    shape.beginFill(0x121a1d).drawRect(-3, -8, 37, 14).endFill();
+    shape.beginFill(0xc5c6b2).drawRect(0, -10, 31, 8).endFill();
+    shape.beginFill(0x8f9d98).drawRect(5, -3, 24, 5).endFill();
+    shape.beginFill(0x283535).drawRect(0, 4, 10, 17).endFill();
+    shape.beginFill(0x6e8179).drawRect(2, 7, 6, 11).endFill();
+    shape.beginFill(0xe9c27c).drawRect(30, -7, 5, 3).endFill();
+  } else {
+    shape.beginFill(0x101a1d).drawRect(-17, -2, 56, 8).endFill();
+    shape.beginFill(0x6f8e7c).drawRect(-7, -8, 28, 7).endFill();
+    shape.beginFill(0xa6b7a0).drawRect(18, -5, 24, 4).endFill();
+    shape.beginFill(0x3a534d).drawRect(-18, 1, 14, 7).endFill();
+    shape.beginFill(0x253532).drawRect(1, 4, 7, 15).endFill();
+    shape.beginFill(0xdac681).drawRect(36, -7, 7, 3).endFill();
+  }
+  gun.addChild(shape);
+  gun.gunType = type;
 }
 
 function keysDown(e) {
@@ -153,9 +213,26 @@ function keysUp(e) {
 	keys[e.keyCode] = false;
 }
 
-let interval = false
-function gameLoop(e) {
-	if (!playerDead){
+function gameLoop(delta) {
+  const seconds = Math.min(delta / 60, 0.05);
+  for (const sprite of Object.values(player)) {
+    if (!sprite.gun || !sprite.gun.recoil) continue;
+    sprite.gun.recoil = Math.max(0, sprite.gun.recoil - 60 * seconds);
+  }
+  for (const id of Object.keys(hitFlash)) {
+    hitFlash[id] -= seconds;
+    if (hitFlash[id] <= 0) { if (player[id]) player[id].tint = 0xffffff; delete hitFlash[id]; }
+  }
+  for (let i = hitEffects.length - 1; i >= 0; i--) {
+    const effect = hitEffects[i];
+    effect.life -= seconds;
+    effect.spark.x += effect.vx * seconds;
+    effect.spark.y += effect.vy * seconds;
+    effect.spark.alpha = Math.max(0, effect.life / 0.35);
+    if (effect.life <= 0) { app.stage.removeChild(effect.spark); effect.spark.destroy(); hitEffects.splice(i, 1); }
+  }
+	if (!playerDead && document.getElementById('gameResult').hidden && performance.now() - lastMovementSent >= 33){
+		lastMovementSent = performance.now();
 		if (keys["87"]) {
 			socket.emit('keyDown', 87)
 		}
@@ -172,45 +249,38 @@ function gameLoop(e) {
 }
 
 function walk(obj, n){
-	if (sizingObjects(obj.pos.x) - player[`${n}`].x > 0){
-		player[`${n}`].textures = playerSheet['standEast']
-	}
-	if (sizingObjects(obj.pos.x) - player[`${n}`].x < 0){
-		player[`${n}`].textures = playerSheet['standWest']
-	}
-	if (sizingObjects(obj.pos.y) - player[`${n}`].y < 0){
-		player[`${n}`].textures = playerSheet['standNorth']
-	}
-	if (sizingObjects(obj.pos.y) - player[`${n}`].y > 0){
-		player[`${n}`].textures = playerSheet['standSouth']
-	}
-
-	player[`${n}`].x = sizingObjects(obj.pos.x)
-	player[`${n}`].y = sizingObjects(obj.pos.y)
-
-	try{
-		player[`${n}`].gun.x = player[`${n}`].x
-		player[`${n}`].gun.y = player[`${n}`].y 
-
-		player[`${n}`].gun.angle = Math.atan2(obj.mousePos.y - player[`${n}`].y, obj.mousePos.x - player[`${n}`].x) * 180 / Math.PI;
-
-		player[`${n}`].nameTop.position.set(player[`${n}`].x -20, player[`${n}`].y - 40);
-	}catch{
-		
-	}
+	const sprite = player[n];
+	const nextX = sizingObjects(obj.pos.x);
+	const nextY = sizingObjects(obj.pos.y);
+	const dx = nextX - sprite.x;
+	const dy = nextY - sprite.y;
+	let direction = sprite.direction || 'standSouth';
+	if (Math.abs(dx) > Math.abs(dy) && dx !== 0) direction = dx > 0 ? 'standEast' : 'standWest';
+	else if (dy !== 0) direction = dy > 0 ? 'standSouth' : 'standNorth';
+	if (!obj.dead && direction !== sprite.direction) { sprite.textures = playerSheet[direction]; sprite.direction = direction; }
+	sprite.position.set(nextX, nextY);
+	const aim = Math.atan2(obj.mousePos.y - obj.pos.y, obj.mousePos.x - obj.pos.x);
+	const reach = sizingObjects(16 - sprite.gun.recoil);
+	sprite.gun.position.set(nextX + Math.cos(aim) * reach, nextY + sizingObjects(8) + Math.sin(aim) * reach);
+	sprite.gun.rotation = aim;
+	sprite.gun.scale.set(geralConstant, Math.abs(aim) > Math.PI / 2 ? -geralConstant : geralConstant);
+	sprite.nameTop.position.set(nextX - 20, nextY - sizingObjects(40));
 }
 
 function createScoreBoard(data){
 	const board = document.getElementById('health')
 	const individual = document.createElement('p')
-	individual.style.padding = '12px'
-
-	individual.innerHTML = `${data[Object.keys(data)[0]]} <code id=${Object.keys(data)[0]}></code>`
+	const id = Object.keys(data)[0];
+	individual.append(document.createTextNode(`${data[id]} `));
+	const health = document.createElement('code');
+	health.id = id;
+	individual.appendChild(health);
 	board.appendChild(individual)
 }
 
 function displayHealth(data, id){
-	document.getElementById(id).innerHTML = data.health
+	const element = document.getElementById(id);
+	if (element && element.textContent !== String(data.health)) element.textContent = data.health;
 }
 
 

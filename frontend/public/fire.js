@@ -3,66 +3,60 @@ socket.on('bulletsState', updateBullets)
 // socket.on('playerHit', playerHit)
 
 gameScreen.addEventListener('pointerdown', fireFunction)
-gameScreen.addEventListener('pointerup', deFireFunction)
 gameScreen.addEventListener("mousemove", updateMousePos);
 
 function updateMousePos(e) {
-	var rect = e.target.getBoundingClientRect();
-
-	mousePos.x = e.clientX - rect.left;
-	mousePos.y = e.clientY - rect.top;
+	if (!app || e.target !== app.view) return;
+	const rect = app.view.getBoundingClientRect();
+	mousePos.x = (e.clientX - rect.left) * arenaMap.width / rect.width;
+	mousePos.y = (e.clientY - rect.top) * arenaMap.height / rect.height;
 }
 
 let bullets = {};
-let fireInterval;
 
 function fireFunction(e) {
-	if (!playerDead){
-		var rect = e.target.getBoundingClientRect();
-		var x = e.clientX - rect.left; //x position within the element.
-		var y = e.clientY - rect.top;
-		
-		const info = {mouseX: reverseSizingObjects(x), mouseY: reverseSizingObjects(y)}
-
-		socket.emit('fireBullet', info)
-	}
-}
-
-function deFireFunction(e) {
-	
+	if (!app || e.target !== app.view || playerDead || !document.getElementById('gameResult').hidden) return;
+	updateMousePos(e);
+	const info = { mouseX: mousePos.x, mouseY: mousePos.y };
+	socket.emit('fireBullet', info);
 }
 
 function handleNewBullets(newBullets){
-	for (i in newBullets){
-		bullets[newBullets[i].id] = createBullet(newBullets[i])
+	if (!app) return;
+	for (const bullet of Object.values(newBullets)) {
+		bullets[bullet.id] = createBullet(bullet);
+		if (player[bullet.owner] && player[bullet.owner].gun) player[bullet.owner].gun.recoil = 9;
 	}
 }
 
 function createBullet(newBullet) {
-	let bullet = new PIXI.Sprite.from('imgs/progetil.png')
+	let bullet = new PIXI.Sprite(PIXI.Texture.from('/imgs/progetil.png'));
 	
 	bullet.width = sizingObjects(12)
 	bullet.height = sizingObjects(12)
 
 	bullet.anchor.set(0.5);
 	bullet.angle = newBullet.angle;
-	bullet.x = sizingObjects(newBullet.x);
-	bullet.y = sizingObjects(newBullet.x);
+	bullet.x = sizingObjects(newBullet.posX);
+	bullet.y = sizingObjects(newBullet.posY);
 
 	app.stage.addChild(bullet);
 	return bullet
 }
 
-let lastBulletsState
-
 function updateBullets(bulletsState){
-	for (i in bulletsState){
-		if (bulletsState[i].dead){
-			app.stage.removeChild(bullets[bulletsState[i].id])
-			delete bullets[bulletsState[i].id]
+	if (!app) return;
+	for (const state of Object.values(bulletsState)) {
+		const bullet = bullets[state.id];
+		if (!bullet) continue;
+		if (state.dead){
+			spawnImpact(sizingObjects(state.posX), sizingObjects(state.posY), 0x9ce5bf, 4);
+			app.stage.removeChild(bullet);
+			bullet.destroy();
+			delete bullets[state.id];
 		}else{
-			bullets[bulletsState[i].id].x = sizingObjects(bulletsState[i].posX)
-			bullets[bulletsState[i].id].y = sizingObjects(bulletsState[i].posY)
+			bullet.x = sizingObjects(state.posX);
+			bullet.y = sizingObjects(state.posY);
 		}
 	}
 }

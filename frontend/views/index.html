@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="/style.css">
   <script src="/socket.io/socket.io.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pixi.js/5.1.4/pixi.min.js"></script>
-  <script src="/script.js" defer></script><script src="/initial.js" defer></script><script src="/socket.js" defer></script><script src="/fire.js" defer></script>
+  <script src="/map.js" defer></script><script src="/script.js" defer></script><script src="/initial.js" defer></script><script src="/socket.js" defer></script><script src="/fire.js" defer></script>
 </head>
 <body>
   <header class="site-header"><div class="brand"><span>✦</span> OUI <em>ARENA</em></div><span class="header-tag">MULTIPLAYER ARENA</span></header>
@@ -30,6 +30,7 @@
       <p class="eyebrow">WAITING ROOM</p><h1>Gather your players</h1><p class="subtitle">Share this code with your friends. You need at least two players to start.</p>
       <div class="room-code-panel"><div><span class="code-label">ROOM CODE</span><strong id="gameCodeDisplay">-----</strong></div><button type="button" class="small-button" id="copyCodeButton">Copy code</button></div>
       <div class="lobby-heading"><h2>Players</h2><span id="playerCount">0 / 10</span></div><div id="lobbyPlayers" class="player-list"></div>
+      <div class="weapon-picker"><h2>Choose your weapon</h2><div class="weapon-options"><button type="button" class="weapon-option selected" data-gun="scout" aria-pressed="true"><strong>Scout</strong><span>Fast rifle · 22 damage</span></button><button type="button" class="weapon-option" data-gun="desert_eagle" aria-pressed="false"><strong>Desert Eagle</strong><span>Heavy pistol · 45 damage</span></button></div></div>
       <p id="lobbyError" class="status-error" role="alert" hidden></p>
       <button type="button" class="primary-button" id="startGame" disabled>Start game <span>→</span></button><button type="button" class="text-button" id="leaveGameButton">Leave room</button>
     </section>

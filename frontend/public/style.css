@@ -21,6 +21,11 @@ input:focus { border-color: #91ebbd; box-shadow: 0 0 0 3px #91ebbd2b; } #gameCod
 .room-code-panel strong { display: block; font-size: 26px; letter-spacing: .18em; margin-top: 4px; } .small-button { color: #d5ffe1; border: 1px solid #668877; border-radius: 8px; background: #294139; padding: 9px 11px; white-space: nowrap; }
 .lobby-heading { display: flex; justify-content: space-between; align-items: center; margin: 28px 0 12px; } .lobby-heading span { color: #9ab5ab; font-size: 13px; }
 .player-list { display: grid; gap: 8px; min-height: 64px; } .player-list p { background: #263635; border-radius: 8px; margin: 0; padding: 12px 14px; overflow-wrap: anywhere; }
+.weapon-picker { margin-top: 25px; } .weapon-picker h2 { margin-bottom: 12px; }
+.weapon-options { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+.weapon-option { min-height: 82px; text-align: left; color: #d8e8df; background: #152426; border: 1px solid #49635b; border-radius: 10px; padding: 11px; }
+.weapon-option strong, .weapon-option span { display: block; } .weapon-option strong { font-size: 13px; margin-bottom: 5px; } .weapon-option span { color: #9db3a8; font-size: 11px; line-height: 1.35; }
+.weapon-option.selected { border-color: #a4efb9; background: #29463b; box-shadow: inset 0 0 0 1px #a4efb9; }
 .text-button { display: block; margin: 18px auto 0; background: none; border: 0; color: #a7c7b9; text-decoration: underline; }
 #gameScreen { width: min(100%, 1400px); position: relative; } .game-hud { display: flex; justify-content: space-between; gap: 20px; padding: 8px 0; color: #ddf5e7; } .health-list { display: flex; flex-wrap: wrap; gap: 12px; } .health-list p { margin: 0; }
 #GAME { display: flex; justify-content: center; overflow: auto; } #GAME canvas { max-width: 100%; height: auto; }

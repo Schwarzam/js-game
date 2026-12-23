@@ -8,6 +8,7 @@ const { makeid } = require('./server/utils')
 // const { startGameInterval } = require('./server/gameSocket')
 const { gameState, gameLoop, initGame, addPlayer } = require('./server/gameState')
 const { weapons } = require('./server/weapons')
+const arenaMap = require('./frontend/public/map')
 
 const state = {};
 const clientRooms = {};
@@ -112,6 +113,10 @@ io.on('connection', client => {
 	client.on('fireBullet', function(bullet){
 		firingBullet(bullet, client)
 	})
+	client.on('chooseGun', gun => {
+		const roomName = clientRooms[client.id];
+		if (roomName && state[roomName] && !state[roomName].onGoing && weapons()[gun]) chooseGun(client, gun);
+	});
 
 	client.on('gameStatus', function(code){
 		if (clientRooms[client.id] !== code || !state[code] || state[code].onGoing) return;
@@ -195,8 +200,9 @@ function startGameInterval(roomName) {
 			return;
 		}
 		gameLoop(state[roomName]);
-		emitGameState(roomName);
+		emitNewBullets(roomName);
 		updateBullets(roomName);
+		emitGameState(roomName);
 		if (!state[roomName].gameOver) {
 			checkWin(roomName)
 		}
@@ -204,7 +210,7 @@ function startGameInterval(roomName) {
 			clearInterval(gameIntervals[roomName]);
 			delete gameIntervals[roomName];
 		}
-	}, 1000 / 50)
+	}, 1000 / 30)
 }
 
 function checkWin(roomName) {
@@ -219,7 +225,9 @@ function checkWin(roomName) {
 function emitGameState(roomName){
 	io.sockets.in(roomName)
 		.emit('gameState', state[roomName].players);
+}
 
+function emitNewBullets(roomName) {
 	if (Object.keys(state[roomName].bullets.newBullets).length > 0){
 		io.sockets.in(roomName)
 			.emit('newBullets', state[roomName].bullets.newBullets)
@@ -230,6 +238,7 @@ function emitGameState(roomName){
 function chooseGun(client, gun){
 	try{
 		const roomName = clientRooms[client.id];
+		if (!weapons()[gun]) return;
 		state[roomName].players[client.id].gunState = weapons()[gun]
 	}catch(e){
 
@@ -241,6 +250,7 @@ function firingBullet(bullet, client){
 	try{
 		const roomName = clientRooms[client.id];
 		if (!roomName || !state[roomName] || !state[roomName].onGoing || state[roomName].gameOver || !(client.id in state[roomName].alive)) return;
+		if (!bullet || !Number.isFinite(bullet.mouseX) || !Number.isFinite(bullet.mouseY)) return;
 		var damage = state[roomName].players[client.id].gunState.damage;
 
 		if (+new Date() - state[roomName].players[client.id].lastFire < state[roomName].players[client.id].gunState.fire_rate * 1000){
@@ -253,11 +263,12 @@ function firingBullet(bullet, client){
 			const a = Math.atan2(bullet.mouseY - y, bullet.mouseX - x);
 			const id = state[roomName].bullets.numBullets
 
-			newBullet = {
+			const newBullet = {
 							id: id,
+							owner: client.id,
 							angle: a * 180/Math.PI, 
-							posX: x + Math.cos(a) * 30,
-							posY: y + Math.sin(a) * 50,
+							posX: x + Math.cos(a) * 35,
+							posY: y + Math.sin(a) * 35,
 							speedX: Math.cos(a) * state[roomName].players[client.id].gunState.bullet_speed,
 							speedY: Math.sin(a) * state[roomName].players[client.id].gunState.bullet_speed,
 							damage: damage
@@ -275,38 +286,36 @@ function firingBullet(bullet, client){
 
 
 function updateBullets(roomName){
-	const keys = Object.keys(state[roomName].bullets.bullets)
-	for (i in keys){
-
-		if(state[roomName].bullets.bullets[keys[i]].dead){
-				delete state[roomName].bullets.bullets[keys[i]]
-
-		}else if (state[roomName].bullets.bullets[keys[i]].posX > 1600 || state[roomName].bullets.bullets[keys[i]].posX < -100){
-			state[roomName].bullets.bullets[keys[i]].dead = true
-		}else if (state[roomName].bullets.bullets[keys[i]].posY > 1600 || state[roomName].bullets.bullets[keys[i]].posY < -100){
-			state[roomName].bullets.bullets[keys[i]].dead = true
-		}else{
-			state[roomName].bullets.bullets[keys[i]].posX += state[roomName].bullets.bullets[keys[i]].speedX;
-			state[roomName].bullets.bullets[keys[i]].posY += state[roomName].bullets.bullets[keys[i]].speedY;
-			
-			checkIfHit(roomName, state[roomName].bullets.bullets[keys[i]].posX, state[roomName].bullets.bullets[keys[i]].posY, state[roomName].bullets.bullets[keys[i]].damage, keys[i])
+	const bullets = state[roomName].bullets.bullets;
+	if (Object.keys(bullets).length === 0) return;
+	for (const [id, bullet] of Object.entries(bullets)) {
+		if (bullet.dead) { delete bullets[id]; continue; }
+		// Small steps prevent fast bullets from passing through thin targets.
+		for (let step = 0; step < 5 && !bullet.dead; step++) {
+			bullet.posX += bullet.speedX / 5;
+			bullet.posY += bullet.speedY / 5;
+			if (bullet.posX < 0 || bullet.posX > arenaMap.width || bullet.posY < 0 || bullet.posY > arenaMap.height ||
+				arenaMap.obstacles.some(box => bullet.posX >= box.x && bullet.posX <= box.x + box.width && bullet.posY >= box.y && bullet.posY <= box.y + box.height)) {
+				bullet.dead = true;
+				break;
+			}
+			checkIfHit(roomName, bullet, id);
 		}
 	}
-	io.sockets.in(roomName)
-			.emit('bulletsState', state[roomName].bullets.bullets)
+	io.to(roomName).emit('bulletsState', bullets);
 }
 
-function checkIfHit(roomName ,BulletPosx, BulletPosy, damage, BulletId){
+function checkIfHit(roomName, bullet, bulletId){
 	if (!state[roomName] || state[roomName].gameOver) return;
 	for (const id of Object.keys(state[roomName].players)){
 		
 		const target = state[roomName].players[id];
-		if (target.dead) continue;
-		if (BulletPosx > target.pos.x - 13 && BulletPosx < target.pos.x + 13 && BulletPosy > target.pos.y - 32 && BulletPosy < target.pos.y + 32){
-			target.health -= damage
-			state[roomName].bullets.bullets[BulletId].dead = true
+		if (target.dead || id === bullet.owner) continue;
+		if (bullet.posX > target.pos.x - 13 && bullet.posX < target.pos.x + 13 && bullet.posY > target.pos.y - 32 && bullet.posY < target.pos.y + 32){
+			target.health = Math.max(0, target.health - bullet.damage);
+			state[roomName].bullets.bullets[bulletId].dead = true
 
-			if (target.health < 1){
+			if (target.health === 0){
 				target.dead = true
 				delete state[roomName].alive[id]
 			}
