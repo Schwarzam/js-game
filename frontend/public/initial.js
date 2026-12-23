@@ -232,6 +232,17 @@ function backToMenu() {
   lastHealth = {};
   hitEffects = [];
   hitFlash = {};
+  worldLayer = null;
+  arrowLayer = null;
+  enemyArrows = {};
+  cameraX = 0;
+  cameraY = 0;
+  targetCameraX = 0;
+  targetCameraY = 0;
+  cameraReady = false;
+  latestGameState = null;
+  pointerScreenX = null;
+  pointerScreenY = null;
   gameCodeInput.value = '';
   showScreen(initialScreen);
 }

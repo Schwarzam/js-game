@@ -57,3 +57,10 @@ input:focus { border-color: #91ebbd; box-shadow: 0 0 0 3px #91ebbd2b; } #gameCod
 .result-overlay { position: absolute; inset: 0; display: grid; place-items: center; background: #091210bb; } .result-card { width: min(90%, 360px); background: #192527; border: 1px solid #83cba1; border-radius: 18px; padding: 30px; text-align: center; } .result-card h2 { font-size: 28px; margin: 14px 0 22px; }
 @media (max-width: 550px) { .header-tag { display: none; } .menu-card { padding: 26px; } }
 @media (max-width: 760px) { .lobby-layout { grid-template-columns: 1fr; } .game-hud { flex-direction: column; gap: 4px; } }
+body { background: radial-gradient(circle at 80% 12%, #1c3640 0, transparent 32%), #0e1820; }
+.site-header { border-bottom: 1px solid #36515b; }
+.menu-card { background: #19272e; border-color: #435c64; border-radius: 12px; box-shadow: 0 24px 60px #0009; }
+.primary-button, .loadout-slot.active, .slot-button.active { background: #a4efb9; color: #10241d; }
+.primary-button:not(:disabled):hover { background: #c2ffd0; }
+.stats-panel, .room-code-panel { background: #142329; border-color: #48636a; }
+#GAME canvas { image-rendering: pixelated; }

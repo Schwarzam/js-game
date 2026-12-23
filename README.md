@@ -25,3 +25,4 @@ Have fun!
 - Choose two different weapons in the waiting room. Compare their power, fire rate, range, and projectile speed in the stats panel.
 - Move with **W A S D**, aim and fire with the mouse, and switch weapons with **1** and **2**.
 - Stand on the green healing station to recover 30 health. Each player can heal once every eight seconds, up to 100 health.
+- The camera follows your character across the larger arena. Arrows at the edge of the screen point toward off-screen opponents.
