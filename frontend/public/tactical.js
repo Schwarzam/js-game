@@ -2,9 +2,11 @@ let tacticalState = null;
 let visionShade = null;
 let tacticalMarks = null;
 let tacticalElapsed = 0;
+let visionElapsed = 0;
 let flashUntil = 0;
 let serverClockOffset = 0;
 let bombHeld = false;
+let activeSmoke = [];
 
 const flashButton = document.getElementById('flashButton');
 const smokeButton = document.getElementById('smokeButton');
@@ -16,6 +18,7 @@ function resetTactical() {
   tacticalMarks = null;
   flashUntil = 0;
   bombHeld = false;
+  activeSmoke = [];
   document.getElementById('flashOverlay').hidden = true;
   document.getElementById('objectiveHud').textContent = '';
 }
@@ -25,6 +28,7 @@ function setupTactical() {
   visionShade = new PIXI.Graphics();
   worldLayer.addChild(tacticalMarks, visionShade);
   tacticalElapsed = 0;
+  visionElapsed = 0;
 }
 
 function aimPoint() {
@@ -66,6 +70,8 @@ window.addEventListener('blur', () => setBombHeld(false));
 
 socket.on('tacticalState', state => {
   tacticalState = state;
+  activeSmoke = (state.grenades || []).filter(item => item.type === 'smoke' && item.activated)
+    .map(item => ({ x: item.x, y: item.y, radius: 105 }));
   serverClockOffset = state.now - Date.now();
 });
 socket.on('flash', duration => {
@@ -97,19 +103,16 @@ function rayCircleDistance(origin, dx, dy, circle) {
 }
 
 function angleDifference(a, b) { return Math.atan2(Math.sin(a - b), Math.cos(a - b)); }
-function smokeClouds() {
-  return (tacticalState?.grenades || []).filter(item => item.type === 'smoke' && item.activated)
-    .map(item => ({ x: item.x, y: item.y, radius: 105 }));
-}
+function smokeClouds() { return activeSmoke; }
 
-function sightDistance(origin, angle, maxDistance) {
+function sightDistance(origin, angle, maxDistance, boxes = currentMap.obstacles, clouds = smokeClouds()) {
   const dx = Math.cos(angle), dy = Math.sin(angle);
   let distance = maxDistance;
-  for (const box of arenaMap.obstacles) distance = Math.min(distance, rayBoxDistance(origin, dx, dy, box));
-  for (const cloud of smokeClouds()) distance = Math.min(distance, rayCircleDistance(origin, dx, dy, cloud));
-  if (dx > 0) distance = Math.min(distance, (arenaMap.width - origin.x) / dx);
+  for (const box of boxes) distance = Math.min(distance, rayBoxDistance(origin, dx, dy, box));
+  for (const cloud of clouds) distance = Math.min(distance, rayCircleDistance(origin, dx, dy, cloud));
+  if (dx > 0) distance = Math.min(distance, (currentMap.width - origin.x) / dx);
   else if (dx < 0) distance = Math.min(distance, -origin.x / dx);
-  if (dy > 0) distance = Math.min(distance, (arenaMap.height - origin.y) / dy);
+  if (dy > 0) distance = Math.min(distance, (currentMap.height - origin.y) / dy);
   else if (dy < 0) distance = Math.min(distance, -origin.y / dy);
   return Math.max(0, distance);
 }
@@ -120,7 +123,8 @@ function canSeeEnemy(opponent) {
   const dx = opponent.pos.x - own.pos.x, dy = opponent.pos.y - own.pos.y;
   const range = Math.hypot(dx, dy);
   if (range < 1) return true;
-  const aim = Math.atan2(own.mousePos.y - own.pos.y, own.mousePos.x - own.pos.x);
+  const target = Number.isFinite(mousePos.x) && Number.isFinite(mousePos.y) ? mousePos : own.mousePos;
+  const aim = Math.atan2(target.y - own.pos.y, target.x - own.pos.x);
   const angle = Math.atan2(dy, dx);
   const maxRange = Math.abs(angleDifference(angle, aim)) <= Math.PI / 12 ? 760 : 280;
   return range <= maxRange && sightDistance(own.pos, angle, range + 2) >= range - 12;
@@ -129,12 +133,22 @@ function canSeeEnemy(opponent) {
 function drawVision() {
   if (!visionShade || !latestGameState?.[myID]) return;
   const own = latestGameState[myID];
-  const aim = Math.atan2(own.mousePos.y - own.pos.y, own.mousePos.x - own.pos.x);
+  const sprite = player[myID];
+  const origin = sprite?.positionInitialized
+    ? { x: sprite.x / geralConstant, y: sprite.y / geralConstant } : own.pos;
+  const target = Number.isFinite(mousePos.x) && Number.isFinite(mousePos.y) ? mousePos : own.mousePos;
+  const aim = Math.atan2(target.y - origin.y, target.x - origin.x);
   const points = [];
-  // Extra rays at cover corners keep the shadows from jumping as the player moves.
+  const boxes = currentMap.obstacles.filter(box => {
+    const dx = Math.max(box.x - origin.x, 0, origin.x - box.x - box.width);
+    const dy = Math.max(box.y - origin.y, 0, origin.y - box.y - box.height);
+    return dx * dx + dy * dy <= 780 * 780;
+  });
+  const clouds = smokeClouds();
+  // Nearby cover and cached smoke keep the higher refresh rate affordable.
   const angles = Array.from({ length: 181 }, (_, index) => -Math.PI + index * Math.PI * 2 / 180);
-  for (const box of arenaMap.obstacles) for (const x of [box.x, box.x + box.width]) for (const y of [box.y, box.y + box.height]) {
-    const corner = Math.atan2(y - own.pos.y, x - own.pos.x);
+  for (const box of boxes) for (const x of [box.x, box.x + box.width]) for (const y of [box.y, box.y + box.height]) {
+    const corner = Math.atan2(y - origin.y, x - origin.x);
     angles.push(corner - 0.002, corner, corner + 0.002);
   }
   for (const edge of [-Math.PI / 12, Math.PI / 12]) angles.push(aim + edge - 0.002, aim + edge, aim + edge + 0.002);
@@ -142,15 +156,14 @@ function drawVision() {
   angles.sort((a, b) => a - b);
   for (const angle of angles) {
     const maxRange = Math.abs(angleDifference(angle, aim)) <= Math.PI / 12 ? 760 : 280;
-    const length = sightDistance(own.pos, angle, maxRange);
-    points.push((own.pos.x + Math.cos(angle) * length) * geralConstant,
-      (own.pos.y + Math.sin(angle) * length) * geralConstant);
+    const length = sightDistance(origin, angle, maxRange, boxes, clouds);
+    points.push((origin.x + Math.cos(angle) * length) * geralConstant,
+      (origin.y + Math.sin(angle) * length) * geralConstant);
   }
   visionShade.clear();
   visionShade.beginFill(0x03080c, 0.94).drawRect(-800 * geralConstant, -800 * geralConstant,
-    (arenaMap.width + 1600) * geralConstant, (arenaMap.height + 1600) * geralConstant)
+    (currentMap.width + 1600) * geralConstant, (currentMap.height + 1600) * geralConstant)
     .beginHole().drawPolygon(points).endHole().endFill();
-  visionShade.lineStyle(2 * geralConstant, 0x8ac5c2, 0.15).drawPolygon(points);
 }
 
 function drawTacticalMarks() {
@@ -175,10 +188,14 @@ function drawTacticalMarks() {
 
 function updateTactical(seconds) {
   if (!app || !worldLayer) return;
+  visionElapsed += seconds;
+  if (visionElapsed >= 1 / 30) {
+    visionElapsed %= 1 / 30;
+    drawVision();
+  }
   tacticalElapsed += seconds;
   if (tacticalElapsed >= 0.08) {
     tacticalElapsed = 0;
-    drawVision();
     drawTacticalMarks();
     for (const [id, sprite] of Object.entries(player)) {
       if (id === myID) continue;
@@ -199,7 +216,7 @@ function updateTactical(seconds) {
   const now = Date.now() + serverClockOffset;
   const inRange = (point, radius) => own && point && Math.hypot(own.pos.x - point.x, own.pos.y - point.y) <= radius;
   const canPlant = bomb?.status === 'carried' && bomb.carrier === myID &&
-    arenaMap.bombSites.some(site => inRange(site, site.radius));
+    currentMap.bombSites.some(site => inRange(site, site.radius));
   const canCollect = bomb?.status === 'dropped' && own?.team === 'attack' && inRange(bomb, 55);
   const canDefuse = bomb?.status === 'planted' && own?.team === 'defend' && inRange(bomb, 65);
   interactButton.hidden = !(canPlant || canCollect || canDefuse) || playerDead;

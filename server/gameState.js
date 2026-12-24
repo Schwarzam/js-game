@@ -24,7 +24,7 @@ function gameState() {
   return {
     gameMode: '', players: {},
     bullets: { numBullets: 0, newBullets: {}, bullets: {} },
-    alive: {}, gameOver: false, rules: { mode: 'elimination', respawn: false },
+    alive: {}, gameOver: false, rules: { mode: 'elimination', respawn: false, map: 'dust2' },
     bomb: null, grenades: [], nextGrenadeId: 0, startedAt: 0, hostId: null
   };
 }
@@ -46,14 +46,15 @@ function initGame(playerIdentifier) {
 }
 
 function addPlayer(state, playerIdentifier) {
-  const spawn = arenaMap.spawns[Object.keys(state.players).length % arenaMap.spawns.length];
+  const map = arenaMap.maps[state.rules.map] || arenaMap;
+  const spawn = map.spawns[Object.keys(state.players).length % map.spawns.length];
   state.players[playerIdentifier] = playerDefault(spawn);
   return state;
 }
 
-function blocked(x, y) {
+function blocked(x, y, map) {
   const radius = 20;
-  return arenaMap.obstacles.some(box => {
+  return map.obstacles.some(box => {
     const nearestX = Math.max(box.x, Math.min(x, box.x + box.width));
     const nearestY = Math.max(box.y, Math.min(y, box.y + box.height));
     return (x - nearestX) ** 2 + (y - nearestY) ** 2 < radius ** 2;
@@ -62,14 +63,15 @@ function blocked(x, y) {
 
 function gameLoop(state) {
   if (!state) return;
+  const map = arenaMap.maps[state.rules.map] || arenaMap;
   for (const player of Object.values(state.players)) {
     if (player.dead) continue;
-    const x = Math.max(20, Math.min(arenaMap.width - 20, player.pos.x + player.vel.x));
-    const y = Math.max(20, Math.min(arenaMap.height - 20, player.pos.y + player.vel.y));
+    const x = Math.max(20, Math.min(map.width - 20, player.pos.x + player.vel.x));
+    const y = Math.max(20, Math.min(map.height - 20, player.pos.y + player.vel.y));
     // Resolve each axis separately so players can slide along cover.
-    if (!blocked(x, player.pos.y)) player.pos.x = x;
-    if (!blocked(player.pos.x, y)) player.pos.y = y;
-    const station = arenaMap.healPoint;
+    if (!blocked(x, player.pos.y, map)) player.pos.x = x;
+    if (!blocked(player.pos.x, y, map)) player.pos.y = y;
+    const station = map.healPoint;
     const insideStation = Math.abs(player.pos.x - station.x) <= station.size / 2 && Math.abs(player.pos.y - station.y) <= station.size / 2;
     if (insideStation && player.health < 100 && Date.now() - player.lastHeal >= station.cooldown) {
       player.health = Math.min(100, player.health + station.amount);

@@ -104,3 +104,66 @@ body { background: radial-gradient(circle at 80% 12%, #1c3640 0, transparent 32%
 .touch-playing .tactical-actions { position: absolute; right: 12px; bottom: 122px; z-index: 7; flex-direction: column; margin: 0; }
 .touch-playing .tactical-actions button { border-radius: 20px; background: #22383d99; backdrop-filter: blur(3px); }
 .touch-playing #exitMatchButton { padding: 3px 5px; font-size: 10px; }
+.lobby-card { width: min(100%, 1100px); max-height: calc(100dvh - 118px); min-height: 0; padding: 22px 26px; display: flex; flex-direction: column; gap: 14px; }
+.lobby-intro { display: flex; justify-content: space-between; align-items: end; gap: 24px; }
+.lobby-intro .eyebrow { margin: 0 0 4px; }
+.lobby-intro h1 { margin: 0; font-size: clamp(25px, 3vw, 34px); }
+.lobby-intro > p { max-width: 330px; margin: 0; color: #aac0b7; font-size: 12px; line-height: 1.45; }
+.lobby-room-bar { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 12px; }
+.lobby-room-bar .room-code-panel { padding: 10px 14px; }
+.lobby-room-bar .room-code-panel strong { font-size: 22px; }
+.roster-panel { min-width: 0; padding: 10px 13px; border: 1px solid #48636a; border-radius: 10px; background: #142329; }
+.roster-panel .lobby-heading { margin: 0 0 7px; }
+.roster-panel .lobby-heading h2 { font-size: 13px; }
+.player-list { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 5px; min-height: 24px; max-height: 52px; overflow-y: auto; }
+.player-list p { padding: 4px 8px; border: 1px solid #47645e; border-radius: 999px; background: #263e3e; font-size: 11px; }
+.lobby-layout { min-height: 0; overflow-y: auto; grid-template-columns: minmax(0, 1fr) 290px; gap: 14px; padding-right: 4px; }
+.lobby-main { min-width: 0; display: grid; gap: 12px; align-content: start; }
+.lobby-card .room-rules, .lobby-card .weapon-picker { margin: 0; }
+.room-rules { gap: 6px; padding: 12px 14px; }
+.room-rules h2 { font-size: 15px; }
+.rule-row { display: grid; grid-template-columns: auto minmax(155px, 1fr) auto; gap: 10px; align-items: center; }
+.room-rules select { min-height: 34px; }
+.room-rules p { min-height: 16px; }
+.picker-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.picker-heading h2 { font-size: 15px; }
+.picker-heading span { color: #94aea4; font-size: 11px; }
+.map-picker { padding: 12px 14px; border: 1px solid #48636a; border-radius: 10px; background: #142329; }
+.map-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.map-choice { display: grid; grid-template-columns: 60px 1fr; grid-template-rows: auto auto; column-gap: 9px; width: 100%; min-height: 65px; padding: 7px; border: 1px solid #52726d; border-radius: 8px; color: #e9f7ef; background: #1a3033; text-align: left; }
+.map-choice:hover:not(:disabled), .map-choice.active { border-color: #a4efb9; background: #29443e; }
+.map-choice:disabled { opacity: .72; }
+.map-choice strong { align-self: end; font-size: 13px; }
+.map-choice small { grid-column: 2; color: #a9beb4; font-size: 10px; }
+.map-thumb { grid-row: 1 / 3; width: 60px; height: 48px; border-radius: 5px; border: 2px solid #ffffff44; overflow: hidden; }
+.map-thumb svg { display: block; width: 100%; height: 100%; }
+.dust-thumb { background: linear-gradient(90deg, transparent 40%, #846446 40% 48%, transparent 48% 55%, #846446 55% 63%, transparent 63%), linear-gradient(0deg, transparent 38%, #846446 38% 47%, transparent 47% 53%, #846446 53% 61%, transparent 61%), #c9a878; }
+.depot-thumb { background: linear-gradient(90deg, transparent 27%, #344e57 27% 39%, transparent 39% 62%, #344e57 62% 74%, transparent 74%), linear-gradient(0deg, transparent 31%, #344e57 31% 42%, transparent 42% 59%, #344e57 59% 70%, transparent 70%), #728990; }
+.lobby-card .weapon-picker { padding: 12px 14px; border: 1px solid #48636a; border-radius: 10px; background: #142329; }
+.lobby-card .weapon-picker h2 { margin: 0; }
+.lobby-card .picker-hint { margin-bottom: 8px; }
+.lobby-card .loadout-slots { margin-bottom: 8px; }
+.lobby-card .weapon-choices { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+.lobby-card .weapon-choice { min-height: 74px; padding: 6px 8px; }
+.lobby-card .weapon-icon, .lobby-card .weapon-icon svg { height: 29px; }
+.lobby-card .stats-panel { padding: 15px; align-self: start; }
+.lobby-card .weapon-stats { padding: 9px 0; }
+.lobby-card .weapon-stats h3 { font-size: 14px; }
+.lobby-card .stat-chart { gap: 6px; }
+.lobby-footer { display: flex; align-items: center; justify-content: flex-end; gap: 12px; border-top: 1px solid #425d61; padding-top: 12px; }
+.lobby-footer .status-error { margin: 0 auto 0 0; padding: 8px; }
+.lobby-footer .text-button { margin: 0; white-space: nowrap; }
+.lobby-footer .primary-button { width: 190px; min-height: 40px; margin: 0; }
+@media (max-width: 800px) {
+  .lobby-card { max-height: none; }
+  .lobby-intro > p { display: none; }
+  .lobby-layout { overflow: visible; grid-template-columns: 1fr; }
+  .lobby-card .stats-panel { width: 100%; }
+}
+@media (max-width: 560px) {
+  .lobby-room-bar { grid-template-columns: 1fr; }
+  .rule-row { grid-template-columns: 1fr; gap: 6px; }
+  .lobby-card .weapon-choices { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lobby-footer { flex-wrap: wrap; }
+  .lobby-footer .primary-button { flex: 1; }
+}

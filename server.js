@@ -9,6 +9,7 @@ const { makeid } = require('./server/utils')
 const { gameLoop, initGame, addPlayer, setPlayerLoadout, switchPlayerGun } = require('./server/gameState')
 const arenaMap = require('./frontend/public/map')
 const tactics = require('./server/tactics')
+const roomMap = game => arenaMap.maps[game?.rules?.map] || arenaMap;
 
 const state = {};
 const clientRooms = {};
@@ -24,7 +25,7 @@ function availableRooms() {
 		const room = io.sockets.adapter.rooms.get(code);
 		return room && room.size > 0 && room.size < 10 && !state[code].onGoing;
 	}).map(code => ({ code, players: io.sockets.adapter.rooms.get(code).size, capacity: 10,
-		mode: state[code].rules.mode, respawn: state[code].rules.respawn }));
+		mode: state[code].rules.mode, respawn: state[code].rules.respawn, map: state[code].rules.map }));
 }
 
 function publishRooms() { io.emit('availableRooms', availableRooms()); }
@@ -124,9 +125,10 @@ io.on('connection', client => {
 		if (!mousePos || !Number.isFinite(mousePos.x) || !Number.isFinite(mousePos.y)) return;
 		try{
 			const roomName = clientRooms[client.id];
+			const map = roomMap(state[roomName]);
 			state[roomName].players[client.id].mousePos = {
-				x: Math.max(0, Math.min(arenaMap.width, mousePos.x)),
-				y: Math.max(0, Math.min(arenaMap.height, mousePos.y))
+				x: Math.max(0, Math.min(map.width, mousePos.x)),
+				y: Math.max(0, Math.min(map.height, mousePos.y))
 			};
 		}catch(err){
 
@@ -370,6 +372,7 @@ function firingBullet(bullet, client){
 
 
 function updateBullets(roomName){
+	const map = roomMap(state[roomName]);
 	const bullets = state[roomName].bullets.bullets;
 	if (Object.keys(bullets).length === 0) return;
 	for (const [id, bullet] of Object.entries(bullets)) {
@@ -380,8 +383,8 @@ function updateBullets(roomName){
 			bullet.posX += bullet.speedX / 5;
 			bullet.posY += bullet.speedY / 5;
 			bullet.traveled += stepDistance;
-			if (bullet.traveled >= bullet.range || bullet.posX < 0 || bullet.posX > arenaMap.width || bullet.posY < 0 || bullet.posY > arenaMap.height ||
-				arenaMap.obstacles.some(box => bullet.posX >= box.x && bullet.posX <= box.x + box.width && bullet.posY >= box.y && bullet.posY <= box.y + box.height)) {
+			if (bullet.traveled >= bullet.range || bullet.posX < 0 || bullet.posX > map.width || bullet.posY < 0 || bullet.posY > map.height ||
+				map.obstacles.some(box => bullet.posX >= box.x && bullet.posX <= box.x + box.width && bullet.posY >= box.y && bullet.posY <= box.y + box.height)) {
 				bullet.dead = true;
 				break;
 			}

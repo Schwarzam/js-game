@@ -19,7 +19,15 @@ const weaponIcons = {
   lmg: '<rect x="4" y="14" width="70" height="11" fill="#233332"/><rect x="17" y="10" width="35" height="6" fill="#91a896"/><rect x="49" y="17" width="28" height="4" fill="#c8d2b9"/><rect x="25" y="25" width="18" height="13" fill="#5a725e"/><rect x="3" y="23" width="16" height="7" fill="#516855"/>',
   plasma: '<rect x="8" y="14" width="60" height="11" fill="#163d40"/><rect x="18" y="10" width="34" height="7" fill="#3fc8bf"/><rect x="51" y="16" width="21" height="6" fill="#a4fff0"/><rect x="24" y="25" width="10" height="12" fill="#327b76"/><rect x="4" y="22" width="16" height="7" fill="#296164"/>'
 };
-const loadoutSelection = ['scout', 'desert_eagle'];
+const loadoutSelection = (() => {
+  const defaults = ['scout', 'desert_eagle'];
+  try {
+    const saved = JSON.parse(localStorage.getItem('ouiArenaLoadout'));
+    if (Array.isArray(saved) && saved.length === 2 && saved[0] !== saved[1] &&
+        saved.every(id => typeof id === 'string' && Object.prototype.hasOwnProperty.call(weaponCatalog, id))) return saved;
+  } catch (error) { /* Storage may be unavailable or contain an older selection. */ }
+  return defaults;
+})();
 let targetSlot = 0;
 
 let playerNumber;
@@ -48,6 +56,7 @@ function chooseWeapon(id) {
   const otherSlot = 1 - targetSlot;
   if (loadoutSelection[otherSlot] === id) loadoutSelection[otherSlot] = loadoutSelection[targetSlot];
   loadoutSelection[targetSlot] = id;
+  try { localStorage.setItem('ouiArenaLoadout', JSON.stringify(loadoutSelection)); } catch (error) { /* Play without saved preferences. */ }
   renderWeaponChoices();
   renderLoadoutStats();
   if (!lobby.hidden) socket.emit('setLoadout', selectedLoadout());
@@ -141,7 +150,7 @@ function renderAvailableRooms(rooms) {
     const code = document.createElement('strong');
     code.textContent = room.code;
     const count = document.createElement('span');
-    count.textContent = `${room.players} / ${room.capacity} · ${room.mode === 'bomb' ? 'Bomb round' : room.respawn ? 'Respawn' : 'Elimination'} · Join →`;
+    count.textContent = `${room.players} / ${room.capacity} · ${arenaMaps[room.map]?.name || 'Dust II'} · ${room.mode === 'bomb' ? 'Bomb' : room.respawn ? 'Respawn' : 'Elimination'} · Join →`;
     button.append(code, count);
     button.addEventListener('click', () => joinRoom(room.code));
     container.appendChild(button);
@@ -205,14 +214,51 @@ document.getElementById('exitMatchButton').addEventListener('click', backToMenu)
 const roomModeInput = document.getElementById('roomMode');
 const respawnRuleInput = document.getElementById('respawnRule');
 let roomHostId = null;
+let selectedMap = 'dust2';
+for (const button of document.querySelectorAll('.map-choice')) {
+  const map = arenaMaps[button.dataset.map];
+  const thumb = button.querySelector('.map-thumb');
+  if (!map || !thumb) continue;
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', `0 0 ${map.width} ${map.height}`);
+  const shape = (tag, attributes) => {
+    const element = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value);
+    svg.appendChild(element);
+  };
+  shape('rect', { width: map.width, height: map.height, fill: map.id === 'dust2' ? '#c9a878' : '#728990' });
+  for (const box of map.obstacles) shape('rect', {
+    x: box.x, y: box.y, width: box.width, height: box.height,
+    fill: map.id === 'dust2' ? '#77583b' : '#344e57'
+  });
+  for (const site of map.bombSites) shape('rect', {
+    x: site.x - site.radius, y: site.y - site.radius,
+    width: site.radius * 2, height: site.radius * 2,
+    fill: site.id === 'A' ? '#c66a50' : '#62a0a8', opacity: 0.85
+  });
+  thumb.replaceChildren(svg);
+}
 function sendRoomRules() {
   if (myID !== roomHostId) return;
-  socket.emit('setRoomRules', { mode: roomModeInput.value, respawn: respawnRuleInput.checked });
+  socket.emit('setRoomRules', { mode: roomModeInput.value, respawn: respawnRuleInput.checked, map: selectedMap });
 }
 roomModeInput.addEventListener('change', sendRoomRules);
 respawnRuleInput.addEventListener('change', sendRoomRules);
+document.querySelectorAll('.map-choice').forEach(button => button.addEventListener('click', () => {
+  if (myID !== roomHostId) return;
+  selectedMap = button.dataset.map;
+  sendRoomRules();
+}));
 socket.on('roomRules', rules => {
   roomHostId = rules.hostId;
+  selectedMap = arenaMaps[rules.map] ? rules.map : 'dust2';
+  currentMap = arenaMaps[selectedMap];
+  document.querySelectorAll('.map-choice').forEach(button => {
+    const active = button.dataset.map === selectedMap;
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-pressed', String(active));
+    button.disabled = myID !== roomHostId;
+  });
   roomModeInput.value = rules.mode;
   respawnRuleInput.checked = !!rules.respawn;
   const bomb = rules.mode === 'bomb';
@@ -251,6 +297,8 @@ function backToMenu() {
   document.getElementById('gameResult').hidden = true;
   gameCode = null;
   roomHostId = null;
+  selectedMap = 'dust2';
+  currentMap = arenaMap;
   players = [];
   playerDead = false;
   player = {};

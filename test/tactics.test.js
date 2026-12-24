@@ -4,8 +4,17 @@ const { initGame, addPlayer } = require('../server/gameState');
 const tactics = require('../server/tactics');
 
 assert.strictEqual(tactics.clearSight({ x: 300, y: 300 }, { x: 600, y: 300 }), false);
-assert.strictEqual(tactics.clearSight({ x: 300, y: 150 }, { x: 600, y: 150 }), true);
-assert.deepStrictEqual(tactics.validRules({ mode: 'bomb', respawn: true }), { mode: 'bomb', respawn: false });
+assert.strictEqual(tactics.clearSight({ x: 300, y: 50 }, { x: 600, y: 50 }), true);
+assert.deepStrictEqual(tactics.validRules({ mode: 'bomb', respawn: true }), { mode: 'bomb', respawn: false, map: 'dust2' });
+assert.strictEqual(tactics.validRules({ mode: 'bomb', map: 'depot' }).map, 'depot');
+
+const depotGame = addPlayer(initGame('depotAttacker'), 'depotDefender');
+depotGame.rules = tactics.validRules({ mode: 'bomb', map: 'depot' });
+tactics.startMatch(depotGame, 1000);
+assert.deepStrictEqual(depotGame.players.depotAttacker.pos, arenaMap.maps.depot.spawns[0]);
+assert.deepStrictEqual(depotGame.players.depotDefender.pos, arenaMap.maps.depot.spawns[1]);
+depotGame.players.depotAttacker.pos = { ...arenaMap.maps.depot.bombSites[0] };
+assert.strictEqual(tactics.interactBomb(depotGame, 'depotAttacker', true, 2000), true);
 
 const game = addPlayer(initGame('attacker'), 'defender');
 game.rules = tactics.validRules({ mode: 'bomb' });

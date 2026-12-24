@@ -1,12 +1,24 @@
 const socket = io('/')
+let currentMap = arenaMap;
 
 function handleGameState(data){
     if (!app || !worldLayer || !data) return;
     latestGameState = data;
+    playerDead = !!data[myID]?.dead;
     for (const [id, update] of Object.entries(data)) {
       if (!player[id]) continue;
+      const wasDead = player[id].direction === 'dead';
+      if (wasDead && !update.dead) {
+        const x = sizingObjects(update.pos.x), y = sizingObjects(update.pos.y);
+        player[id].position.set(x, y);
+        player[id].targetX = x;
+        player[id].targetY = y;
+        player[id].gun.position.set(x, y);
+        player[id].gun.recoil = 0;
+        if (id === myID) cameraReady = false;
+      }
       if (lastHealth[id] !== undefined && update.health < lastHealth[id]) showHit(id);
-      if (lastHealth[id] !== undefined && update.health > lastHealth[id]) showHeal(id);
+      if (!wasDead && lastHealth[id] !== undefined && update.health > lastHealth[id]) showHeal(id);
       lastHealth[id] = update.health;
       if (update.gunState && update.gunState.gunName && player[id].gun.gunType !== update.gunState.gunName) setGunType(id, update.gunState.gunName);
       if (id === myID) updateWeaponHud(update);
@@ -18,14 +30,14 @@ function handleGameState(data){
         score.title = `${team ? team + ' · ' : ''}${update.kills || 0} eliminations`;
       }
       if (update.dead) {
-        if (id === myID) playerDead = true;
         if (player[id].direction !== 'dead') { player[id].textures = playerSheet.dead; player[id].direction = 'dead'; }
         player[id].gun.visible = false;
-      } else if (player[id].direction === 'dead') {
-        player[id].direction = null;
-        player[id].textures = playerSheet.standSouth;
-        player[id].gun.visible = true;
-        if (id === myID) playerDead = false;
+      } else {
+        if (wasDead && player[id].direction === 'dead') {
+          player[id].direction = 'standSouth';
+          player[id].textures = playerSheet.standSouth;
+        }
+        player[id].gun.visible = id === myID || typeof canSeeEnemy !== 'function' || canSeeEnemy(update);
       }
     }
     updateCamera(data[myID]);
@@ -72,6 +84,9 @@ function reverseSizingObjects(num){
 
 function visibleWorldWidth() { return VIEW_WIDTH / zoomLevel; }
 function visibleWorldHeight() { return VIEW_HEIGHT / zoomLevel; }
+function clampCamera(value, mapSize, viewSize) {
+  return mapSize <= viewSize ? (mapSize - viewSize) / 2 : Math.max(0, Math.min(mapSize - viewSize, value));
+}
 
 function updateZoomControls() {
   document.getElementById('zoomLevelLabel').textContent = `${Math.round(targetZoom * 100)}%`;
@@ -142,8 +157,8 @@ function updateCamera(localPlayer) {
   if (!localPlayer) return;
   const visibleWidth = visibleWorldWidth();
   const visibleHeight = visibleWorldHeight();
-  targetCameraX = Math.max(0, Math.min(arenaMap.width - visibleWidth, localPlayer.pos.x - visibleWidth / 2));
-  targetCameraY = Math.max(0, Math.min(arenaMap.height - visibleHeight, localPlayer.pos.y - visibleHeight / 2));
+  targetCameraX = clampCamera(localPlayer.pos.x - visibleWidth / 2, currentMap.width, visibleWidth);
+  targetCameraY = clampCamera(localPlayer.pos.y - visibleHeight / 2, currentMap.height, visibleHeight);
   if (!cameraReady) {
     cameraX = targetCameraX;
     cameraY = targetCameraY;
@@ -159,8 +174,8 @@ function advanceCamera(seconds) {
   if (Math.abs(targetZoom - zoomLevel) < 0.001) zoomLevel = targetZoom;
   worldLayer.scale.set(zoomLevel);
   if (latestGameState && latestGameState[myID]) updateCamera(latestGameState[myID]);
-  cameraX = Math.min(cameraX, Math.max(0, arenaMap.width - visibleWorldWidth()));
-  cameraY = Math.min(cameraY, Math.max(0, arenaMap.height - visibleWorldHeight()));
+  cameraX = clampCamera(cameraX, currentMap.width, visibleWorldWidth());
+  cameraY = clampCamera(cameraY, currentMap.height, visibleWorldHeight());
   const blend = 1 - Math.exp(-8 * seconds);
   cameraX += (targetCameraX - cameraX) * blend;
   cameraY += (targetCameraY - cameraY) * blend;
@@ -212,59 +227,139 @@ function updateEnemyArrows(states) {
 function createMap() {
   const ground = new PIXI.Graphics();
   const s = geralConstant;
-  ground.beginFill(0x16252c).drawRect(0, 0, arenaMap.width * s, arenaMap.height * s).endFill();
-  // Floor panels and the open lanes make cover positions easy to read.
-  for (let x = 30; x < arenaMap.width; x += 80) {
-    for (let y = 26; y < arenaMap.height; y += 80) {
-      ground.beginFill((Math.floor(x / 80) + Math.floor(y / 80)) % 2 ? 0x1c2d35 : 0x20323a)
-        .drawRect(x * s, y * s, 76 * s, 76 * s).endFill();
+  const desert = currentMap.id === 'dust2';
+  const floorRect = (x, y, width, height, color, alpha = 1) =>
+    ground.lineStyle(0).beginFill(color, alpha).drawRect(x * s, y * s, width * s, height * s).endFill();
+  floorRect(0, 0, currentMap.width, currentMap.height, desert ? 0xbfa276 : 0x52666d);
+  // Paved routes are continuous even when rooftops and low walls cross them.
+  const paths = desert ? [
+    [80, 55, 445, 415], [1375, 55, 445, 415],
+    [790, 55, 320, 1085], [245, 420, 165, 670], [1490, 420, 165, 670],
+    [420, 445, 1060, 105], [420, 785, 1060, 115],
+    [690, 1035, 520, 105]
+  ] : [
+    [95, 80, 420, 300], [1190, 80, 425, 285],
+    [550, 380, 600, 290], [560, 65, 580, 100],
+    [560, 875, 580, 100], [90, 75, 230, 610], [1390, 390, 225, 580]
+  ];
+  for (const [x, y, width, height] of paths) {
+    floorRect(x, y, width, height, desert ? 0xd1b68b : 0x667d83);
+    ground.lineStyle(2 * s, desert ? 0xe9d0a3 : 0xa6b6b0, 0.45).drawRect((x + 6) * s, (y + 6) * s,
+      (width - 12) * s, (height - 12) * s);
+  }
+  if (desert) {
+    // Shadowed B tunnels, mid doors, catwalk, A ramp, and the long-side pit.
+    floorRect(248, 550, 148, 230, 0x866e55, 0.48);
+    floorRect(405, 443, 1065, 94, 0xe2c699, 0.22);
+    floorRect(1375, 445, 90, 100, 0xe4c99f, 0.42);
+    floorRect(1668, 855, 145, 250, 0x8f7558, 0.33);
+    ground.lineStyle(3 * s, 0x6d563d, 0.5).drawRect(1673 * s, 860 * s, 135 * s, 240 * s);
+    for (let index = 0; index < 7; index++) {
+      floorRect(245, 555 + index * 32, 150, 4, 0x5d4c3d, 0.26);
+      floorRect(1376 + index * 12, 454, 4, 86, 0x947856, 0.55);
+      floorRect(1515, 905 + index * 28, 138, 3, 0x967a57, 0.46);
+    }
+    floorRect(898, 446, 12, 30, 0x765839, 0.85);
+    floorRect(990, 446, 12, 30, 0x765839, 0.85);
+    ground.lineStyle(3 * s, 0x765839, 0.8).moveTo(910 * s, 446 * s).lineTo(944 * s, 475 * s)
+      .moveTo(990 * s, 446 * s).lineTo(956 * s, 475 * s);
+  } else {
+    // Depot loading lanes, concrete seams, and painted safety stripes.
+    for (let index = 0; index < 8; index++) {
+      floorRect(595 + index * 62, 405, 32, 5, 0xd0c17f, 0.55);
+      floorRect(595 + index * 62, 635, 32, 5, 0xd0c17f, 0.55);
+    }
+    floorRect(560, 510, 580, 8, 0xd7c77d, 0.55);
+    floorRect(560, 610, 580, 8, 0xd7c77d, 0.55);
+    floorRect(125, 170, 325, 10, 0xb4c7bd, 0.46);
+    floorRect(1245, 190, 330, 10, 0xb4c7bd, 0.46);
+  }
+  // Small staggered stone joints and sand grains give the map scale without noisy circles.
+  for (let y = 36; y < currentMap.height; y += 64) {
+    for (let x = 24 + (Math.floor(y / 64) % 2) * 40; x < currentMap.width; x += 80) {
+      floorRect(x, y, 28, 2, desert ? 0x927b5d : 0x263e45, 0.2);
+      floorRect(x + 51, y + 34, 12, 2, desert ? 0xf2dcad : 0xb1c6c3, 0.28);
     }
   }
-  const laneLeft = arenaMap.width / 2 - 175;
-  const laneTop = arenaMap.height / 2 - 65;
-  ground.beginFill(0x29414b, 0.7).drawRect(laneLeft * s, 0, 350 * s, arenaMap.height * s).endFill();
-  ground.beginFill(0x31505a, 0.45).drawRect(0, laneTop * s, arenaMap.width * s, 130 * s).endFill();
-  ground.lineStyle(2 * s, 0x699198, 0.55)
-    .moveTo((laneLeft + 15) * s, 0).lineTo((laneLeft + 15) * s, arenaMap.height * s)
-    .moveTo((laneLeft + 335) * s, 0).lineTo((laneLeft + 335) * s, arenaMap.height * s)
-    .moveTo(0, (laneTop + 15) * s).lineTo(arenaMap.width * s, (laneTop + 15) * s)
-    .moveTo(0, (laneTop + 115) * s).lineTo(arenaMap.width * s, (laneTop + 115) * s);
-  ground.lineStyle(5 * s, 0x87b7b2, 0.75).drawRect(8 * s, 8 * s, (arenaMap.width - 16) * s, (arenaMap.height - 16) * s);
-  for (const spawn of arenaMap.spawns) {
-    const x = spawn.x * s, y = spawn.y * s;
-    ground.lineStyle(3 * s, 0x8ecdb3, 0.7)
-      .moveTo(x - 22 * s, y - 12 * s).lineTo(x - 22 * s, y - 22 * s).lineTo(x - 12 * s, y - 22 * s)
-      .moveTo(x + 12 * s, y - 22 * s).lineTo(x + 22 * s, y - 22 * s).lineTo(x + 22 * s, y - 12 * s)
-      .moveTo(x - 22 * s, y + 12 * s).lineTo(x - 22 * s, y + 22 * s).lineTo(x - 12 * s, y + 22 * s)
-      .moveTo(x + 12 * s, y + 22 * s).lineTo(x + 22 * s, y + 22 * s).lineTo(x + 22 * s, y + 12 * s);
+  for (let i = 0; i < 260; i++) {
+    const x = (i * 617 + 41) % currentMap.width;
+    const y = (i * 433 + 97) % currentMap.height;
+    floorRect(x, y, 3 + i % 4, 2, desert ? (i % 3 ? 0x8d7656 : 0xf0d8aa) : (i % 3 ? 0x30454d : 0x9caca8), 0.3);
   }
-  for (const box of arenaMap.obstacles) {
-    const { x, y, width, height } = box;
-    ground.lineStyle(0).beginFill(0x0b151a, 0.8).drawRect((x + 10) * s, (y + 10) * s, width * s, height * s).endFill();
-    ground.beginFill(0x49616a).drawRect(x * s, y * s, width * s, height * s).endFill();
-    ground.beginFill(0x344b53).drawRect((x + 9) * s, (y + 9) * s, (width - 18) * s, (height - 18) * s).endFill();
-    ground.lineStyle(3 * s, 0x94afb1, 0.8).drawRect((x + 9) * s, (y + 9) * s, (width - 18) * s, (height - 18) * s);
-    for (let offset = 14; offset < width - 14; offset += 23) {
-      ground.beginFill(0xe4c68a, 0.85).drawRect((x + offset) * s, (y + height - 15) * s, 12 * s, 5 * s).endFill();
+  if (desert) {
+    floorRect(786, 56, 328, 148, 0x6f948e, 0.18);
+    floorRect(786, 1025, 328, 120, 0xb8674d, 0.18);
+  } else {
+    floorRect(690, 880, 320, 140, 0xb8674d, 0.15);
+    floorRect(690, 45, 320, 125, 0x6f948e, 0.18);
+  }
+  ground.lineStyle(7 * s, desert ? 0x8b7152 : 0x31474e).drawRect(12 * s, 12 * s,
+    (currentMap.width - 24) * s, (currentMap.height - 24) * s);
+  for (const box of currentMap.obstacles) {
+    const { x, y, width, height, kind } = box;
+    floorRect(x + 13, y + 15, width, height, 0x4d3a2c, 0.33);
+    if (kind === 'crate') {
+      floorRect(x, y, width, height, desert ? 0x5d4735 : 0x364a50);
+      floorRect(x + 5, y + 5, width - 10, height - 10, desert ? 0x9e7045 : 0x7d9297);
+      ground.lineStyle(5 * s, desert ? 0xd9a66a : 0xc2d0cb, 0.85).drawRect((x + 7) * s, (y + 7) * s,
+        (width - 14) * s, (height - 14) * s);
+      ground.lineStyle(4 * s, desert ? 0x725038 : 0x40565d, 0.85).moveTo((x + 10) * s, (y + 10) * s)
+        .lineTo((x + width - 10) * s, (y + height - 10) * s)
+        .moveTo((x + width - 10) * s, (y + 10) * s).lineTo((x + 10) * s, (y + height - 10) * s);
+    } else if (kind === 'wall') {
+      floorRect(x, y, width, height, desert ? 0x846345 : 0x30454c);
+      floorRect(x + 3, y + 3, width - 6, height - 6, desert ? 0xc4a478 : 0x81959a);
+      ground.lineStyle(3 * s, desert ? 0xf0d6a5 : 0xbacbc5, 0.8).drawRect((x + 4) * s, (y + 4) * s,
+        (width - 8) * s, (height - 8) * s);
+      for (let offset = 14; offset < width - 8; offset += 24) floorRect(x + offset, y + height / 2 - 2, 2, 5, desert ? 0x8d704f : 0x334a52, 0.6);
+    } else {
+      floorRect(x, y, width, height, desert ? 0x816449 : 0x283e45);
+      floorRect(x + 7, y + 7, width - 14, height - 14, desert ? 0xb69167 : 0x61777e);
+      floorRect(x + 17, y + 17, width - 34, height - 34, desert ? 0xcaa77a : 0x748b90);
+      ground.lineStyle(5 * s, desert ? 0xe5c89b : 0xa5b8b7, 0.9).drawRect((x + 12) * s, (y + 12) * s,
+        (width - 24) * s, (height - 24) * s);
+      for (let offset = 28; offset < width - 16; offset += 42) {
+        floorRect(x + offset, y + 26, 23, 12, desert ? 0xa7835a : 0x455f67, 0.8);
+        floorRect(x + offset + 4, y + 30, 15, 4, desert ? 0xe1c397 : 0x9bb2b2, 0.65);
+      }
     }
   }
-  for (const site of arenaMap.bombSites) {
-    ground.lineStyle(4 * s, 0xf0c574, 0.8).beginFill(0x7d5b32, 0.25)
-      .drawCircle(site.x * s, site.y * s, site.radius * s).endFill();
+  for (const site of currentMap.bombSites) {
+    const size = site.radius * 1.6;
+    ground.lineStyle(5 * s, site.id === 'A' ? 0xbe553d : 0x487a88, 0.9)
+      .beginFill(site.id === 'A' ? 0xc56a49 : 0x5a9196, 0.15)
+      .drawRect((site.x - size / 2) * s, (site.y - size / 2) * s, size * s, size * s).endFill();
+    ground.lineStyle(2 * s, 0xf6e5c5, 0.65).drawRect((site.x - size / 2 + 10) * s,
+      (site.y - size / 2 + 10) * s, (size - 20) * s, (size - 20) * s);
   }
-  const station = arenaMap.healPoint;
+  const station = currentMap.healPoint;
   const hx = (station.x - station.size / 2) * s;
   const hy = (station.y - station.size / 2) * s;
-  ground.lineStyle(4 * s, 0xa8f1b7).beginFill(0x296e56, 0.9)
+  ground.lineStyle(4 * s, 0xa8f1b7).beginFill(0x397961, 0.9)
     .drawRect(hx, hy, station.size * s, station.size * s).endFill();
   ground.lineStyle(0).beginFill(0xd5ffe0)
     .drawRect((station.x - 7) * s, (station.y - 23) * s, 14 * s, 46 * s)
     .drawRect((station.x - 23) * s, (station.y - 7) * s, 46 * s, 14 * s).endFill();
   worldLayer.addChild(ground);
-  for (const site of arenaMap.bombSites) {
-    const label = new PIXI.Text(site.id, { fontFamily: 'Arial', fontSize: sizingObjects(32), fontWeight: 'bold', fill: 0xf8d79a });
+  for (const site of currentMap.bombSites) {
+    const label = new PIXI.Text(site.id, { fontFamily: 'Arial', fontSize: sizingObjects(44), fontWeight: 'bold', fill: site.id === 'A' ? 0x8e392c : 0x34646e });
     label.anchor.set(0.5);
     label.position.set(site.x * s, site.y * s);
+    worldLayer.addChild(label);
+  }
+  const landmarks = desert ? [
+    ['B TUNNELS', 315, 587], ['A LONG', 1585, 587], ['MID', 950, 360],
+    ['MID DOORS', 950, 510], ['CATWALK', 1415, 455], ['PIT', 1740, 1040],
+    ['T SPAWN', 950, 1050], ['CT SPAWN', 950, 95]
+  ] : [
+    ['B YARD', 305, 310], ['A PLATFORM', 1390, 310], ['LOADING BAY', 850, 400],
+    ['CENTRAL LANE', 850, 620], ['T SPAWN', 850, 990], ['CT SPAWN', 850, 95]
+  ];
+  for (const [text, x, y] of landmarks) {
+    const label = new PIXI.Text(text, { fontFamily: 'Arial', fontSize: sizingObjects(15), fontWeight: 'bold', fill: desert ? 0x715c43 : 0xc0d0c8 });
+    label.anchor.set(0.5);
+    label.position.set(x * s, y * s);
+    label.alpha = 0.75;
     worldLayer.addChild(label);
   }
   const healLabel = new PIXI.Text('HEAL +30', { fontFamily: 'Arial', fontSize: sizingObjects(13), fontWeight: 'bold', fill: 0xa8f1b7 });

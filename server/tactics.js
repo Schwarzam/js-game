@@ -22,8 +22,8 @@ function segmentHitsBox(x1, y1, x2, y2, box) {
   return high >= 0 && low <= 1;
 }
 
-function clearSight(from, to) {
-  return !arenaMap.obstacles.some(box => segmentHitsBox(from.x, from.y, to.x, to.y, box));
+function clearSight(from, to, map = arenaMap) {
+  return !map.obstacles.some(box => segmentHitsBox(from.x, from.y, to.x, to.y, box));
 }
 
 function near(player, point, radius) {
@@ -33,7 +33,8 @@ function near(player, point, radius) {
 function validRules(input) {
   return {
     mode: input && input.mode === 'bomb' ? 'bomb' : 'elimination',
-    respawn: !!(input && input.respawn && input.mode !== 'bomb')
+    respawn: !!(input && input.respawn && input.mode !== 'bomb'),
+    map: input && Object.prototype.hasOwnProperty.call(arenaMap.maps, input.map) ? input.map : 'dust2'
   };
 }
 
@@ -45,12 +46,22 @@ function assignTeams(game) {
 }
 
 function startMatch(game, now = Date.now()) {
+  const map = arenaMap.maps[game.rules.map] || arenaMap;
   game.startedAt = now;
   game.bomb = game.rules.mode === 'bomb' ? { status: 'carried', carrier: null, site: null, x: null, y: null, endsAt: null, interaction: null } : null;
   game.grenades = [];
   if (game.bomb) {
     assignTeams(game);
+    const nextSpawn = { attack: 0, defend: 1 };
+    for (const player of Object.values(game.players)) {
+      player.pos = { ...map.spawns[nextSpawn[player.team]] };
+      nextSpawn[player.team] += 2;
+    }
     game.bomb.carrier = Object.keys(game.players).find(id => game.players[id].team === 'attack');
+  } else {
+    Object.values(game.players).forEach((player, index) => {
+      player.pos = { ...map.spawns[index % map.spawns.length] };
+    });
   }
   for (const player of Object.values(game.players)) {
     player.grenades = { flash: 1, smoke: 1 };
@@ -62,10 +73,11 @@ function startMatch(game, now = Date.now()) {
 
 function updateRespawns(game, now = Date.now()) {
   if (!game.rules.respawn || game.rules.mode !== 'elimination') return [];
+  const map = arenaMap.maps[game.rules.map] || arenaMap;
   const revived = [];
   for (const [id, player] of Object.entries(game.players)) {
     if (!player.dead || !player.respawnAt || now < player.respawnAt) continue;
-    player.pos = { ...arenaMap.spawns[(player.deaths + Object.keys(game.players).indexOf(id)) % arenaMap.spawns.length] };
+    player.pos = { ...map.spawns[(player.deaths + Object.keys(game.players).indexOf(id)) % map.spawns.length] };
     player.health = 100;
     player.dead = false;
     player.respawnAt = 0;
@@ -77,6 +89,7 @@ function updateRespawns(game, now = Date.now()) {
 }
 
 function throwGrenade(game, id, input, now = Date.now()) {
+  const map = arenaMap.maps[game.rules.map] || arenaMap;
   const player = game.players[id];
   if (!player || player.dead || !input || !['flash', 'smoke'].includes(input.type) || !player.grenades[input.type]) return null;
   if (!Number.isFinite(input.x) || !Number.isFinite(input.y)) return null;
@@ -84,15 +97,15 @@ function throwGrenade(game, id, input, now = Date.now()) {
   const distance = Math.hypot(dx, dy);
   if (distance < 1) return null;
   const reach = Math.min(distance, 400);
-  const end = { x: Math.max(20, Math.min(arenaMap.width - 20, player.pos.x + dx / distance * reach)),
-    y: Math.max(20, Math.min(arenaMap.height - 20, player.pos.y + dy / distance * reach)) };
+  const end = { x: Math.max(20, Math.min(map.width - 20, player.pos.x + dx / distance * reach)),
+    y: Math.max(20, Math.min(map.height - 20, player.pos.y + dy / distance * reach)) };
   // A grenade lands at the first piece of cover along its path.
   let point = end;
-  if (!clearSight(player.pos, end)) {
+  if (!clearSight(player.pos, end, map)) {
     for (let step = 1; step <= 40; step++) {
       const candidate = { x: player.pos.x + (end.x - player.pos.x) * step / 40,
         y: player.pos.y + (end.y - player.pos.y) * step / 40 };
-      if (!clearSight(player.pos, candidate)) break;
+      if (!clearSight(player.pos, candidate, map)) break;
       point = candidate;
     }
   }
@@ -104,13 +117,14 @@ function throwGrenade(game, id, input, now = Date.now()) {
 }
 
 function tickGrenades(game, now = Date.now()) {
+  const map = arenaMap.maps[game.rules.map] || arenaMap;
   const flashes = [];
   for (const grenade of game.grenades) {
     if (grenade.activated || now < grenade.activatesAt) continue;
     grenade.activated = true;
     if (grenade.type !== 'flash') continue;
     for (const [id, player] of Object.entries(game.players)) {
-      if (player.dead || !near(player, grenade, 480) || !clearSight(player.pos, grenade)) continue;
+      if (player.dead || !near(player, grenade, 480) || !clearSight(player.pos, grenade, map)) continue;
       const distance = Math.hypot(player.pos.x - grenade.x, player.pos.y - grenade.y);
       flashes.push({ id, duration: Math.round(600 + (1 - distance / 480) * 1700) });
     }
@@ -120,6 +134,7 @@ function tickGrenades(game, now = Date.now()) {
 }
 
 function interactBomb(game, id, pressed, now = Date.now()) {
+  const map = arenaMap.maps[game.rules.map] || arenaMap;
   if (!game.bomb || game.gameOver) return false;
   const player = game.players[id], bomb = game.bomb;
   if (!player || player.dead) return false;
@@ -128,7 +143,7 @@ function interactBomb(game, id, pressed, now = Date.now()) {
     return true;
   }
   if (bomb.status === 'carried' && bomb.carrier === id && player.team === 'attack') {
-    const site = arenaMap.bombSites.find(point => near(player, point, point.radius));
+    const site = map.bombSites.find(point => near(player, point, point.radius));
     if (!site) return false;
     bomb.interaction = { id, type: 'plant', site: site.id, startedAt: now, endsAt: now + PLANT_MS };
     return true;
@@ -147,12 +162,13 @@ function interactBomb(game, id, pressed, now = Date.now()) {
 }
 
 function tickBomb(game, now = Date.now()) {
+  const map = arenaMap.maps[game.rules.map] || arenaMap;
   const bomb = game.bomb;
   if (!bomb) return null;
   const action = bomb.interaction;
   if (action) {
     const player = game.players[action.id];
-    const site = arenaMap.bombSites.find(point => point.id === action.site);
+    const site = map.bombSites.find(point => point.id === action.site);
     const valid = player && !player.dead && (action.type === 'plant'
       ? bomb.status === 'carried' && bomb.carrier === action.id && site && near(player, site, site.radius)
       : bomb.status === 'planted' && near(player, bomb, 65));
